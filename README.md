@@ -17,7 +17,7 @@ Used for easier and faster dataset preparation for machine learning algorithms a
 
 - Clone this repository
 
-- Run ```src/py/setup.py``` to set up dependencies (or type ```python install -r requirements.txt```)
+- Run ```src/py/setup.py``` to set up dependencies (alternatively type ```python install -r requirements.txt```)
 
 - Run ```GUI.py```
 
