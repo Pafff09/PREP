@@ -29,7 +29,7 @@ param(
 $filter = "crop=${Width}:${Height}:${X}:${Y}"
 
 # Create the output path
-$outputFile = Join-Path $OutputDir "${Filename}_cropped.mp4"
+$outputFile = Join-Path $OutputDir "${Filename}.mp4"
 
 # Will overwrite the file, if the same name is present
 & $Ffmpeg -y -i $In -vf $filter $outputFile

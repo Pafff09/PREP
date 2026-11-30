@@ -66,7 +66,7 @@ class ContourCropper:
         self.contour_textboxes = {}
         self.textbox_axes = {}
 
-        # Sliders
+        # Adapt grid to fit sliders
         parent.grid_rowconfigure(0, weight=1)
         parent.grid_columnconfigure(0, weight=1)
 
@@ -90,29 +90,37 @@ class ContourCropper:
         self.canvas.mpl_connect("button_release_event", self.on_manual_box_release)
         self.canvas.mpl_connect("key_press_event", self.on_key_press)
 
+        self._build_crop_widgets()
+        
+
+    def _build_crop_widgets(self):
+
+        ### Sliders ###
         self.slider_frame = ttk.Frame(self.controls_frame, padding=(8, 8, 8, 12))
 
         ttk.Label(self.slider_frame, text="Canny 1").grid(row=0, column=0, sticky="w")
         self.c1_var = tk.IntVar(value=self.CANNY_THRESHOLD_1)
         self.c1_slider = ttk.Scale(self.slider_frame,
                                     from_=0, to=255, orient="vertical", length=280, command=self.update_sliders)
-        self.c1_slider.set(self.CANNY_THRESHOLD_1)
-        self.c1_slider.grid(row=1, column=0, sticky="ew", pady=(0, 8))
 
         ttk.Label(self.slider_frame, text="Canny 2").grid(row=0, column=1, sticky="w")
         self.c2_var = tk.IntVar(value=self.CANNY_THRESHOLD_2)
         self.c2_slider = ttk.Scale(self.slider_frame,
-                                   from_=0, to=255, orient="vertical", length=280, command=self.update_sliders)
+                                    from_=0, to=255, orient="vertical", length=280, command=self.update_sliders)
+
+        self.c1_slider.set(self.CANNY_THRESHOLD_1)
+        self.c1_slider.grid(row=1, column=0, sticky="ew", pady=(0, 8))
+        
         self.c2_slider.set(self.CANNY_THRESHOLD_2)
         self.c2_slider.grid(row=1, column=1, sticky="ew", pady=(0, 12))
 
-        # Separator line
+        ### Separator line ###
         ttk.Separator(self.slider_frame).grid(row=2, column=0, columnspan=2, sticky="ew", pady=6)
 
-        # Textboxes Frame
+        ### Textboxes Frame ###
         self.textboxes_frame = ttk.Frame(self.controls_frame)
 
-        # Buffer Frame
+        ### Buffer ###
         self.buffer_frame = ttk.Frame(self.controls_frame, padding=(8, 8, 8, 12))
 
         ttk.Label(self.buffer_frame, text="Crop buffer (pixels)").grid(row=0, column=0, sticky="w")
@@ -121,7 +129,7 @@ class ContourCropper:
         self.buffer_value_label.grid(row=0, column=1, sticky="e")
 
         self.buffer_slider = ttk.Scale(self.buffer_frame,
-                                       from_=0, to=100, orient="horizontal", command=self.update_buffer,)
+                                        from_=0, to=100, orient="horizontal", command=self.update_buffer,)
         self.buffer_slider.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(4, 0))
         self.buffer_slider.set(self.BUFFER_AREA)
         self.buffer_frame.columnconfigure(0, weight=1)
@@ -250,14 +258,14 @@ class ContourCropper:
         )
         return contours
 
-    def add_name_entry(self, item_id, label):
+    def add_name_entry(self, item_id, label_text):
         if item_id in self.contour_textboxes:
             return
 
         row = len(self.contour_textboxes)
-        ttk.Label(self.textboxes_frame, text=label).grid(
-            row=row, column=0, sticky="w", padx=(0, 6), pady=2
-        )
+        label = ttk.Label(self.textboxes_frame, text=label_text)
+        label.grid(row=row, column=0, sticky="w", padx=(0, 6), pady=2)
+
         entry = ttk.Entry(self.textboxes_frame, width=18)
         entry.grid(row=row, column=1, sticky="ew", pady=2)
         entry.bind(
@@ -265,6 +273,7 @@ class ContourCropper:
             lambda event, key=item_id: self.save_contour_text(key, event.widget.get()),
         )
 
+        self.contour_labels[item_id] = label
         self.contour_textboxes[item_id] = entry
         self.textboxes_frame.columnconfigure(1, weight=1)
 
@@ -541,26 +550,33 @@ class ContourCropper:
         self.redraw()
 
     def crop_current_frame(self):
-
         if not self.selected:
             return
-
-        filenames = [self.contour_inputs.get(item_id, "") for item_id in self.selected]
-        coordinates = [self.selected_coordinates[item_id] for item_id in self.selected if item_id in self.selected_coordinates]
 
         if self.user_operating_system in ("linux", "linux2", "darwin"):
             command = ["sh", self.crop_script, self.ffmpeg_exe, self.path, self.output_dir]
         elif self.user_operating_system == "win32":
-            command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                        "-File", self.crop_script, self.ffmpeg_exe, self.path, self.output_dir]
+            command = [
+                "powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", self.crop_script, self.ffmpeg_exe, self.path, self.output_dir,
+            ]
+        else:
+            raise RuntimeError(f"Unsupported operating system: {self.user_operating_system}")
 
-        # For each crop, add it to the queue
-        print(coordinates)
-        for crop in range(len(filenames)):
-            filename = filenames[crop]
-            coords = coordinates[crop]
-            individual_command = command + [filename, str(coords[0]), str(coords[1]), str(coords[2]), str(coords[3])]
-            print(individual_command)
+        for item_id in sorted(self.selected):
+            coords = self.selected_coordinates.get(item_id)
+            filename = self.contour_inputs.get(item_id, "").strip()
+
+            if coords is None:
+                continue
+            if not filename:
+                self.terminal.insert("end", f"Skipping item {item_id}: enter a filename first.\n")
+                continue
+
+            individual_command = command + [
+                filename,
+                str(coords[0]), str(coords[1]), str(coords[2]), str(coords[3]),
+            ]
             self.contrast_queue.add(individual_command, label=filename)
 
     def on_key_press(self, event):

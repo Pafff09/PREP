@@ -14,7 +14,7 @@ height=$8
 filter="crop=${width}:${height}:${x}:${y}"
 
 # Output file
-output_file="${output_dir%/}/${filename}_cropped.mp4"
+output_file="${output_dir%/}/${filename}.mp4"
 
 # FFMPEG - overwrite the existing same name files
 $ffmpeg" -y -i "$input" -vf "$filter" "$output_file"
