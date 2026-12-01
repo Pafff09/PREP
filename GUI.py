@@ -79,6 +79,96 @@ class App(ttk.Window):
         self._build_layout()
         self.show_page("Home")
 
+    ''' STANDARD WIDGETS PER PAGE '''
+
+    def __create_frame(self, page_name, row=0, canvas=False):
+
+        page = ttk.Frame(self.page_area, padding=24)
+        page.grid(row=row, column=0, sticky="nsew")
+        page.grid_columnconfigure(1, weight=1)
+        page.grid_rowconfigure(2, weight=1)
+        self.pages[page_name] = page
+
+        ### Config page to accept canvas ###
+        if canvas:
+            page.grid_columnconfigure(2, weight=0)
+            page.grid_rowconfigure(2, weight=1)
+
+        ### Create empty file_page for each page ###
+        self.file_pages[page_name] = {"tool":None, "status":None}
+
+        return page
+
+    def __add_title(self, frame, page_name, row=0):
+
+        ttk.Label(
+            frame,
+            text=page_name,
+            font=("TkDefaultFont", 22, "bold"),
+        ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(0, 18))
+
+    def __add_input(self, page, page_name, row=1, which=None):
+
+        ### Variable ###
+        self.file_pages[page_name]["input_dir"] = tk.StringVar()
+
+        ### Left Label ###
+        ttk.Label(page, text="Input folder:"
+                  ).grid(row=row, column=0, sticky="w", padx=(0, 10), pady=6)
+
+        ### Entry box ###
+        ttk.Entry(page, textvariable=self.file_pages[page_name]["input_dir"]
+                  ).grid(row=row, column=1, sticky="ew", pady=6)
+
+        ### Chose folder Button ###
+        ttk.Button(page, icon="folder", bootstyle="secondary",
+                    command=lambda: self.choose_input_directory(page_name, which=which),
+                    ).grid(row=row, column=2, padx=(8, 0), pady=6)
+
+    def __add_filelist(self, page, page_name, row=2):
+
+        files_frame, file_list = self._new_file_list(page)
+
+        files_frame.grid(row=row, column=0, columnspan=3, sticky="nsew", pady=(12, 16))
+
+        ### Add to file_pages ###
+        self.file_pages[page_name]["file_list"] = file_list
+
+    def __add_output(self, page, page_name, row=3):
+
+        ### Variable ###
+        self.file_pages[page_name]["output_dir"] = tk.StringVar()
+
+        ttk.Label(page, text="Output directory:"
+                  ).grid(row=row, column=0, sticky="w", padx=(0, 10), pady=6)
+        
+        ttk.Entry(page, textvariable=self.file_pages[page_name]["output_dir"]
+                  ).grid(row=row, column=1, sticky="ew", pady=6)
+        
+        ttk.Button(page, icon="folder", bootstyle="secondary",
+                   command=lambda: self.choose_output_directory(page_name)
+                   ).grid(row=row, column=2, padx=(8, 0), pady=6)
+
+    def __add_canvas(self, page, row=2):
+
+        canva_frame = ttk.Frame(page)
+
+        canva_frame.grid(row=row, column=1, columnspan=2, sticky="nsew", pady=(12, 16))
+
+        return canva_frame
+
+    def __add_run(self, page, page_name, func, row=5):
+
+        ### Script status ###
+        status = ttk.Label(page, text="Ready")
+        status.grid(row=row, column=1, sticky="w", padx=10)
+        self.file_pages[page_name]["status"] = status
+
+        ### Run button ###
+        run_button = ttk.Button(page, text=f"Run {page_name}", bootstyle="success", command=func)
+        run_button.grid(row=row, column=0, sticky="w", pady=(16, 0))
+        self.run_buttons.append(run_button)
+
     ''' BUILD PAGES '''
 
     def _build_layout(self):
@@ -184,37 +274,12 @@ class App(ttk.Window):
 
     def _build_cap_fps_page(self):
 
-        # Add page main frame
-        page = ttk.Frame(self.page_area, padding=24)
-        page.grid(row=0, column=0, sticky="nsew")
-        page.grid_columnconfigure(1, weight=1)
-        page.grid_rowconfigure(2, weight=1)
-        self.pages["Cap FPS"] = page
-
-        # Title of the page
-        ttk.Label(page, text="Cap FPS", font=("TkDefaultFont", 22, "bold")
-                  ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 18))
-
-        # Input directory
-        ttk.Label(page, text="Input folder:"
-                  ).grid(row=1, column=0, sticky="w", padx=(0, 10), pady=6)
-        ttk.Entry(page, textvariable=self.cap_input_dir
-                  ).grid(row=1, column=1, sticky="ew", pady=6)
-        ttk.Button(page, icon="folder", bootstyle="secondary", command=self.choose_cap_folder
-                   ).grid(row=1, column=2, padx=(8, 0), pady=6)
-
-        # Tree viewer
-        files_frame, self.cap_file_list = self._new_file_list(page)
-        files_frame.grid(row=2, column=0, columnspan=3, sticky="nsew", pady=(12, 16))
-
-        # Output directory
-        ttk.Label(page, text="Output directory:"
-                  ).grid(row=4, column=0, sticky="w", padx=(0, 10), pady=6)
-        ttk.Entry(page, textvariable=self.cap_output_dir
-                  ).grid(row=4, column=1, sticky="ew", pady=6)
-        ttk.Button(page, icon="folder", bootstyle="secondary",
-                   command=lambda: self.choose_output_directory(self.cap_output_dir)
-                  ).grid(row=4, column=2, padx=(8, 0), pady=6)
+        page_name = "Cap FPS"
+        page = self.__create_frame(page_name)
+        self.__add_title(page, page_name)
+        self.__add_input(page, page_name, which="fps")
+        self.__add_filelist(page, page_name)
+        self.__add_output(page, page_name)
 
         # Desired FPS 
         ttk.Label(page, text="Desired frame count:"
@@ -222,61 +287,16 @@ class App(ttk.Window):
         ttk.Entry(page, textvariable=self.target_frames, width=12
                   ).grid(row=5, column=1, sticky="w", pady=6)
 
-        # Script status
-        self.cap_status = ttk.Label(page, text="Ready")
-        self.cap_status.grid(row=6, column=1, sticky="w", padx=10)
-
-        # Run button
-        run_button = ttk.Button(
-            page,
-            text="Run Cap FPS",
-            bootstyle="success",
-            command=self.run_cap_fps,
-        )
-        run_button.grid(row=6, column=0, sticky="w", pady=(16, 0))
-        self.run_buttons.append(run_button)
+        self.__add_run(page, page_name, self.run_cap_fps, row=6)
 
     def _build_letter_box_page(self):
-        page = ttk.Frame(self.page_area, padding=24)
-        page.grid(row=0, column=0, sticky="nsew")
-        page.grid_columnconfigure(1, weight=1)
-        page.grid_rowconfigure(2, weight=1)
-        self.pages["Letter Box"] = page
 
-        ttk.Label(
-            page,
-            text="Letter Box",
-            font=("TkDefaultFont", 22, "bold"),
-        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 18))
-
-        ttk.Label(page, text="Input folder:").grid(
-            row=1, column=0, sticky="w", padx=(0, 10), pady=6
-        )
-        ttk.Entry(page, textvariable=self.letter_input_dir).grid(
-            row=1, column=1, sticky="ew", pady=6
-        )
-        ttk.Button(page, icon="folder", bootstyle="secondary",
-                    command=lambda: self.choose_folder_for_page("Letter Box"),
-                    ).grid(row=1, column=2, padx=(8, 0), pady=6)
-
-        files_frame, file_list = self._new_file_list(page)
-        files_frame.grid(
-            row=2,
-            column=0,
-            columnspan=3,
-            sticky="nsew",
-            pady=(12, 16),
-        )
-
-        ttk.Label(page, text="Output directory:").grid(
-            row=3, column=0, sticky="w", padx=(0, 10), pady=6
-        )
-        ttk.Entry(page, textvariable=self.letter_output_dir).grid(
-            row=3, column=1, sticky="ew", pady=6
-        )
-        ttk.Button(page, icon="folder", bootstyle="secondary",
-                    command=lambda: self.choose_output_directory(self.letter_output_dir),
-                  ).grid(row=3, column=2, padx=(8, 0), pady=6)
+        page_name = "Letter Box"
+        page = self.__create_frame(page_name)
+        self.__add_title(page, page_name)
+        self.__add_input(page, page_name)
+        self.__add_filelist(page, page_name)
+        self.__add_output(page, page_name)
 
         ### Width & Height ###
         parameters_frame = ttk.Frame(page)
@@ -291,201 +311,40 @@ class App(ttk.Window):
         ttk.Entry(parameters_frame, textvariable=self.letterbox_height, width=12
                   ).grid(row=0, column=4, sticky="w", pady=6)
 
-        self.letter_box_status = ttk.Label(page, text="Ready")
-        self.letter_box_status.grid(row=5, column=1, sticky="w", padx=10)
-
-        run_button = ttk.Button(
-            page,
-            text="Run Letterbox",
-            bootstyle="success",
-            command=self.run_letter_box,
-        )
-        run_button.grid(row=5, column=0, sticky="w", pady=(16, 0))
-        self.run_buttons.append(run_button)
-
-        # This is a dumb way to solve the problem; Solve later
-        self.file_pages["Letter Box"] = {
-            "input_dir": self.letter_input_dir,
-            "output_dir": self.letter_output_dir,
-            "file_list": file_list
-        }
+        self.__add_run(page, page_name, self.run_letter_box)
 
     def _build_contrast_page(self):
 
-        page = ttk.Frame(self.page_area, padding=24)
-        page.grid(row=0, column=0, sticky="nsew")
-        page.grid_columnconfigure(0, weight=1)
-        page.grid_columnconfigure(1, weight=2)
-        page.grid_columnconfigure(2, weight=0)
-        page.grid_rowconfigure(2, weight=1)
-        self.pages["Contrast"] = page
-
-        self.contrast_input_dir = tk.StringVar()
-        self.contrast_output_dir = tk.StringVar()
-
-        ttk.Label(
-            page,
-            text="Contrast",
-            font=("TkDefaultFont", 22, "bold"),
-        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 18))
-
-        ttk.Label(page, text="Input folder:").grid(
-            row=1, column=0, sticky="w", padx=(0, 10), pady=6
-        )
-        ttk.Entry(page, textvariable=self.contrast_input_dir).grid(
-            row=1, column=1, sticky="ew", pady=6
-        )
-        ttk.Button(page, icon="folder", bootstyle="secondary",
-                    command=self.choose_contrast_folder,
-                  ).grid(row=1, column=2, padx=(8, 0), pady=6)
-
-        files_frame, self.contrast_file_list = self._new_file_list(page)
-        files_frame.grid(
-            row=2,
-            column=0,
-            sticky="nsew",
-            padx=(0, 12),
-            pady=(12, 16),
-        )
-
-        self.contrast_plot_frame = ttk.Frame(page)
-        self.contrast_plot_frame.grid(
-            row=2,
-            column=1,
-            columnspan=2,
-            sticky="nsew",
-            pady=(12, 16),
-        )
-
-        ttk.Label(page, text="Output directory:").grid(
-            row=3, column=0, sticky="w", padx=(0, 10), pady=6
-        )
-        ttk.Entry(page, textvariable=self.contrast_output_dir).grid(
-            row=3, column=1, sticky="ew", pady=6
-        )
-        ttk.Button(page, icon="folder", bootstyle="secondary",
-                    command=self.choose_contrast_output_folder,
-                   ).grid(row=3, column=2, padx=(8, 0), pady=6)
-
-        self.contrast_tool = Contrast(self.contrast_plot_frame, self.terminal)
+        page_name = "Contrast"
+        page = self.__create_frame(page_name, canvas=True)
+        self.__add_title(page, page_name)
+        self.__add_input(page, page_name)
+        self.__add_filelist(page, page_name)
+        self.__add_output(page, page_name)
+        canva = self.__add_canvas(page)
+        self.file_pages[page_name]["tool"] = Contrast(canva, self.terminal)
 
     def _build_crop_page(self):
 
-        page = ttk.Frame(self.page_area, padding=24)
-        page.grid(row=0, column=0, sticky="nsew")
-        page.grid_columnconfigure(0, weight=1)
-        page.grid_columnconfigure(1, weight=2)
-        page.grid_columnconfigure(2, weight=0)
-        page.grid_rowconfigure(2, weight=1)
-        self.pages["Crop"] = page
-
-        self.crop_input_dir = tk.StringVar()
-        self.crop_output_dir = tk.StringVar()
-
-        ttk.Label(
-            page,
-            text="Crop",
-            font=("TkDefaultFont", 22, "bold"),
-        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 18))
-
-        ttk.Label(page, text="Input folder:").grid(
-            row=1, column=0, sticky="w", padx=(0, 10), pady=6
-        )
-        ttk.Entry(page, textvariable=self.crop_input_dir).grid(
-            row=1, column=1, sticky="ew", pady=6
-        )
-        ttk.Button(page, icon="folder", bootstyle="secondary",
-                    command=self.choose_crop_folder,
-                  ).grid(row=1, column=2, padx=(8, 0), pady=6)
-
-        files_frame, self.crop_file_list = self._new_file_list(page)
-        files_frame.grid(
-            row=2,
-            column=0,
-            sticky="nsew",
-            padx=(0, 12),
-            pady=(12, 16),
-        )
-
-        self.crop_plot_frame = ttk.Frame(page)
-        self.crop_plot_frame.grid(
-            row=2,
-            column=1,
-            columnspan=2,
-            sticky="nsew",
-            pady=(12, 16),
-        )
-        self.crop_tool = ContourCropper(self.crop_plot_frame, self.terminal)
-
-        ttk.Label(page, text="Output directory:").grid(
-            row=3, column=0, sticky="w", padx=(0, 10), pady=6
-        )
-        ttk.Entry(page, textvariable=self.crop_output_dir).grid(
-            row=3, column=1, sticky="ew", pady=6
-        )
-        ttk.Button(page, icon="folder", bootstyle="secondary",
-                    command=self.choose_crop_output_folder,
-                  ).grid(row=3, column=2, padx=(8, 0), pady=6)
+        page_name = "Crop"      
+        page = self.__create_frame(page_name, canvas=True)
+        self.__add_title(page, page_name)
+        self.__add_input(page, page_name)
+        self.__add_filelist(page, page_name)
+        self.__add_output(page, page_name)
+        canva = self.__add_canvas(page)
+        self.file_pages[page_name]["tool"] = ContourCropper(canva, self.terminal)
 
     def _build_mask_page(self):
-        page = ttk.Frame(self.page_area, padding=24)
-        page.grid(row=0, column=0, sticky="nsew")
-        page.grid_columnconfigure(0, weight=1)
-        page.grid_columnconfigure(1, weight=2)
-        page.grid_columnconfigure(2, weight=0)
-        page.grid_rowconfigure(2, weight=1)
-        self.pages["Mask"] = page
 
-        self.mask_input_dir = tk.StringVar()
-        self.mask_output_dir = tk.StringVar()
-
-        ttk.Label(
-            page,
-            text="Mask",
-            font=("TkDefaultFont", 22, "bold"),
-        ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 18))
-
-        # Input
-        ttk.Label(page, text="Input folder:").grid(
-            row=1, column=0, sticky="w", padx=(0, 10), pady=6
-        )
-        ttk.Entry(page, textvariable=self.mask_input_dir).grid(
-            row=1, column=1, sticky="ew", pady=6
-        )
-        ttk.Button(page, icon="folder", bootstyle="secondary",
-                    command=self.choose_mask_folder,
-                  ).grid(row=1, column=2, padx=(8, 0), pady=6)
-
-        files_frame, self.mask_file_list = self._new_file_list(page)
-        files_frame.grid(
-            row=2,
-            column=0,
-            sticky="nsew",
-            padx=(0, 12),
-            pady=(12, 16),
-        )
-
-        self.mask_plot_frame = ttk.Frame(page)
-        self.mask_plot_frame.grid(
-            row=2,
-            column=1,
-            columnspan=2,
-            sticky="nsew",
-            pady=(12, 16),
-        )
-
-        # Output
-        ttk.Label(page, text="Output directory:").grid(
-            row=3, column=0, sticky="w", padx=(0, 10), pady=6
-        )
-        ttk.Entry(page, textvariable=self.mask_output_dir).grid(
-            row=3, column=1, sticky="ew", pady=6
-        )
-        ttk.Button(page, icon="folder", bootstyle="secondary",
-                    command=self.choose_mask_output_folder,
-                   ).grid(row=3, column=2, padx=(8, 0), pady=6)
-
-        self.mask_tool = AddMask(self.mask_plot_frame, self.terminal)
+        page_name = "Mask"           
+        page = self.__create_frame(page_name, canvas=True)
+        self.__add_title(page, page_name)
+        self.__add_input(page, page_name)
+        self.__add_filelist(page, page_name)
+        self.__add_output(page, page_name)
+        canva = self.__add_canvas(page)
+        self.file_pages[page_name]["tool"] = AddMask(canva, self.terminal)
 
     def show_page(self, page_name):
         self.pages[page_name].tkraise()
@@ -546,10 +405,6 @@ class App(ttk.Window):
         return frame, tree
 
     def _populate_file_list(self, tree, folder, which=None):
-        
-        # Intercalate colors in the rows
-        tree.tag_configure("odd", background="#676767")
-        tree.tag_configure("even", background="#343434")
 
         # Format the label of the size of the file
         def format_size(size_bytes):
@@ -693,108 +548,40 @@ class App(ttk.Window):
             return 
 
     ''' INPUT DIRECTORY  '''
-    def choose_cap_folder(self):
 
-        # Open filedialog - ask for a directory
-        folder = filedialog.askdirectory(title="Select Cap FPS input folder")
+    def choose_input_directory(self, page_name, which=None):
 
-        # If nothing is selected, do nothing
-        if not folder:
-            return
-
-        # Set the input file to the folder provided
-        self.cap_input_dir.set(folder)
-
-        # Populate tree viewer with the given files
-        # And get the returned number of file to show number of files
-        count = self._populate_file_list(self.cap_file_list, folder, which="fps")
-        if count is not None:
-            self.cap_status.configure(text=f"{count} file(s) found")
-
-    def choose_folder_for_page(self, page_name):
         folder = filedialog.askdirectory(
             title=f"Select {page_name} input folder"
         )
+
         if not folder:
             return
 
-        page = self.file_pages[page_name]
-        page["input_dir"].set(folder)
-        self._populate_file_list(page["file_list"], folder)
+        self.file_pages[page_name]["input_dir"].set(folder)
 
-    def choose_contrast_folder(self):
-        folder = filedialog.askdirectory(title="Select Contrast input folder")
-        if not folder:
-            return
+        count = self._populate_file_list(self.file_pages[page_name]["file_list"], folder, which=which)
 
-        self.contrast_input_dir.set(folder)
-        self._populate_file_list(self.contrast_file_list, folder)
-        self.load_external_python_scripts(self.contrast_input_dir, self.contrast_output_dir, self.contrast_tool)
+        if count is not None and self.file_pages[page_name]["status"] != None:
+            self.file_pages[page_name]["status"].configure(text=f"{count} file(s) found")
 
-    def choose_crop_folder(self):
-        folder = filedialog.askdirectory(title="Select Crop input folder")
-        if not folder:
-            return
-
-        self.crop_input_dir.set(folder)
-        self._populate_file_list(self.crop_file_list, folder)
-        self.load_external_python_scripts(self.crop_input_dir, self.crop_output_dir, self.crop_tool) 
-
-    def choose_mask_folder(self):
-
-        # Ask for input folder
-        folder = filedialog.askdirectory(title="Select Mask input folder")
-        if not folder:
-            return
-
-        self.mask_input_dir.set(folder)
-        self._populate_file_list(self.mask_file_list, folder)
-        self.load_external_python_scripts(self.mask_input_dir, self.mask_output_dir, self.mask_tool) 
+        if not self.file_pages[page_name]["tool"]:
+            self.load_external_python_scripts(page_name)
 
     ''' OUTPUT DIRECTORY '''
 
-    def choose_output_directory(self, variable):
+    def choose_output_directory(self, page_name):
+
         folder = filedialog.askdirectory(
-            title="Choose output directory",
+            title=f"Select {page_name} output directory",
             mustexist=False,
         )
+
         if folder:
-            variable.set(folder)
-   
-    def choose_mask_output_folder(self):
-        folder = filedialog.askdirectory(
-            title="Choose output directory",
-            mustexist=False,
-        )
-        if not folder:
-            return
+            self.file_pages[page_name]["output_dir"].set(folder)
 
-        self.mask_output_dir.set(folder)
-        self.load_external_python_scripts(self.mask_input_dir, self.mask_output_dir, self.mask_tool) 
-
-    def choose_contrast_output_folder(self):
-
-        folder = filedialog.askdirectory(
-            title="Choose output directory",
-            mustexist=False,
-        )
-        if not folder:
-            return
-
-        self.contrast_output_dir.set(folder)
-        self.load_external_python_scripts(self.contrast_input_dir, self.contrast_output_dir, self.contrast_tool)
-
-    def choose_crop_output_folder(self):
-    
-        folder = filedialog.askdirectory(
-            title="Choose output directory",
-            mustexist=False,
-        )
-        if not folder:
-            return
-
-        self.crop_output_dir.set(folder)
-        self.load_external_python_scripts(self.crop_input_dir, self.crop_output_dir, self.crop_tool) 
+        if self.file_pages[page_name]["tool"] != None:
+            self.load_external_python_scripts(page_name)
 
     def ensure_output_directory(self, directory):
         """Create the output directory if it doesn't exist."""
@@ -838,7 +625,7 @@ class App(ttk.Window):
     def run_letter_box(self):
         page = self.file_pages["Letter Box"]
         input_dir = page["input_dir"].get().strip()
-        output_dir = self.letter_output_dir.get().strip()
+        output_dir = page["output_dir"].get().strip()
 
         if self._is_script_valid_to_run(input_dir, output_dir) == 1:
             return
@@ -857,12 +644,13 @@ class App(ttk.Window):
             )
             return
 
-        self.start_script(LETTER_BOX_SCRIPT, [self.storage["path_ffmpeg"], input_dir, output_dir, width, height], self.letter_box_status)
+        self.start_script(LETTER_BOX_SCRIPT, [self.storage["path_ffmpeg"], input_dir, output_dir, width, height], page["status"])
 
     def run_cap_fps(self):
         ffmpeg_exe = self.storage["path_ffmpeg"]
-        input_dir = self.cap_input_dir.get().strip()
-        output_dir = self.cap_output_dir.get().strip()
+        page = self.file_pages["Cap FPS"]
+        input_dir = page["input_dir"].get().strip()
+        output_dir = page["output_dir"].get().strip()
 
         if self._is_script_valid_to_run(input_dir, output_dir) == 1:
             return
@@ -879,16 +667,17 @@ class App(ttk.Window):
             )
             return
 
-        self.start_script(CAP_FPS_SCRIPT, [ffmpeg_exe, input_dir, str(frames), output_dir], self.cap_status)
+        self.start_script(CAP_FPS_SCRIPT, [ffmpeg_exe, input_dir, str(frames), output_dir], page["status"])
 
-    def load_external_python_scripts(self, input, output, tool):
-        input_dir = input.get().strip()
-        output_dir = output.get().strip()
+    def load_external_python_scripts(self, page_name):
+
+        input_dir = self.file_pages[page_name]["input_dir"].get().strip()
+        output_dir = self.file_pages[page_name]["output_dir"].get().strip()
         
         if not input_dir or not Path(input_dir).is_dir() or not output_dir or self.storage["path_ffmpeg"] == "":
             return
 
-        command = tool.load_folder(
+        self.file_pages[page_name]["tool"].load_folder(
             input_dir,
             output_dir,
             self.storage["path_ffmpeg"],
