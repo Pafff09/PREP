@@ -65,13 +65,9 @@ class App(ttk.Window):
         self.script_running = False
 
         # Cap FPS Parameters
-        self.cap_input_dir = tk.StringVar()
-        self.cap_output_dir = tk.StringVar()
         self.target_frames = tk.StringVar(value="25")
 
         # Leterbox Parameters
-        self.letter_input_dir = tk.StringVar()
-        self.letter_output_dir = tk.StringVar()
         self.letterbox_width = tk.StringVar(value="672")
         self.letterbox_height = tk.StringVar(value="672")
 
