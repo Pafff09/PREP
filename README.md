@@ -2,7 +2,7 @@
   <img src="./assets/logo.png" width="200" alt="FERAL" />
 </p>
 
-<h1 align="center">Preprocess Recordings of Ethological Protocols (PREP).</h1>
+<h1 align="center">Preprocess Recordings of Ethological Protocols (PREP)</h1>
 
 GUI-based pipeline using FFMPEG allowing for the pre-process of standardised behavioural protocol recordings. 
 Used for easier and faster dataset preparation for machine learning algorithms and statistical analysis. 
@@ -45,10 +45,12 @@ Used for easier and faster dataset preparation for machine learning algorithms a
 
     Input : <str> Directory containing video files
               (it must only contain the files that will be contrasted)
+            <int> Brightness slider - 0 to 255
+            <int> Constrast slider  - 0 to 255
 
-    Process : Matplotlib fig with current frame from the video
-                Brightness slider - 0 to 255
-                Constrast slider - 0 to 255
+    Canva : Matplotlib fig with pre-visualiser of one frame from the video
+            [left arrow]  : move to previous frame
+            [right arrow] : move to next frame 
 
     Ouput : <str> Directory where the files will be saved with the desired contrast and brightness
 
@@ -56,13 +58,17 @@ Used for easier and faster dataset preparation for machine learning algorithms a
 
     Input : <str> Directory containing video files
               (it must only contain the files that will be cropped)
+            <int> Canny threshold min slider  - 0 to 255
+            <int> Canny threshold max slider  - 0 to 255
+            <int> Buffer size around contours - 0 to 255
 
-    Process : Matplotlib fig with current frame from the video
-                Canny threshold min slider - 0 to 255
-                Canny threshold max slider - 0 to 255
-              Edge detection to find contours
-                Click on contour to establish bounding box
-              Manual bounding box mode
+    Process : Matplotlib fig with pre-visualiser of one frame from the video
+                Edge detection to find contours
+                  [Left-click]  : on contour to establish bounding box
+                  [Right-click] : on contour to deselect bounding box
+                [B] Activate/Deactivate Manual bounding box mode
+                  [Right-click] : drag the manual bounding box
+                Rename the contours directly in the GUI
 
     Ouput : <str> Directory where the cropped files will be saved with the name given in the process
 
@@ -71,8 +77,10 @@ Used for easier and faster dataset preparation for machine learning algorithms a
     Input : <str> Directory containing video files
               (it must only contain the files that will be masked)
 
-    Process : Matplotlib fig with current frame from the video
-                Drag a box to establish a rectagular zone to mask (/!\ only one per video)
+    Process : Matplotlib fig with pre-visualiser of one frame from the video
+                [Right-click] : Drag a box to establish a rectagular zone to mask
+                Add or Delete masks
+                Color Wheel : Select the color of the mask (alpha values not supported yet)
 
     Ouput : <str> Directory where the files will be saved with the mask
 
@@ -81,6 +89,8 @@ Used for easier and faster dataset preparation for machine learning algorithms a
 
     Input : <str> Directory containing video files
               (it must only contain the files letter boxed)
+            <width>  : Width of the desired video
+            <height> : Height of the desired video
 
     Ouput : <str> Directory where the files will be saved with the desired contrast and brightness$
 
@@ -90,15 +100,13 @@ Used for easier and faster dataset preparation for machine learning algorithms a
 
     RIGHT CLICK - Deselect selected boxes in "Crop"
 
-    LEFT ARROW  - Goes to previous frame in each video ("Constrast", "Crop" & "Mask")
+    LEFT ARROW  - Goes to previous frame in each video
 
-    RIGHT ARROW - Goes to next frame in each video ("Constrast", "Crop" & "Mask")
+    RIGHT ARROW - Goes to next frame in each video
 
     B           - Toggles manual mode in "Crop" to draw a manual bounding box
 
     ENTER       - Applies filters and moves to the next video ("Constrast", "Crop" & "Mask")
-
-    ESCAPE      - Quits python visualisers ("Constrast", "Crop" & "Mask")
 
 ## AI disclosure
 
