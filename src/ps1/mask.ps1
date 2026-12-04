@@ -1,4 +1,3 @@
-# Parameters
 param(
     [Parameter(Mandatory = $true)]
     [string]$Ffmpeg,
@@ -7,32 +6,60 @@ param(
     [string]$In,
 
     [Parameter(Mandatory = $true)]
-    [int]$X0,
-
-    [Parameter(Mandatory = $true)]
-    [int]$Y0,
-
-    [Parameter(Mandatory = $true)]
-    [int]$Width,
-
-    [Parameter(Mandatory = $true)]
-    [int]$Height,
-
-    [Parameter(Mandatory = $true)]
-    [string]$Color,
-
-    [Parameter(Mandatory = $true)]
     [string]$OutputDir,
 
     [Parameter(Mandatory = $true)]
-    [string]$Name
+    [string]$Name,
+
+    [Parameter(Mandatory = $true)]
+    [string]$MasksJson
 )
 
-# Create filter
-$filter = "drawbox=x=$X0`:y=$Y0`:w=$Width`:h=$Height`:color=$Color`:t=fill"
+try {
+    $parsedMasks = ConvertFrom-Json -InputObject $MasksJson -ErrorAction Stop
 
-# Create the output file
-$outputFile = Join-Path $OutputDir "masked_${Name}.mp4"
+    if ($parsedMasks -is [array]) {
+        $maskCount = $parsedMasks.Count
+    } else {
+        $parsedMasks = @($parsedMasks)
+        $maskCount = 1
+    }
 
-# Run FFMPEG
-& $Ffmpeg -y -i $In -vf $filter $outputFile
+    $filters = @()
+
+    for ($i = 0; $i -lt $maskCount; $i++) {
+        $mask = $parsedMasks[$i]
+
+        $x = [int]$mask.x
+        $y = [int]$mask.y
+        $width = [int]$mask.width
+        $height = [int]$mask.height
+        $color = [string]$mask.color
+
+        if ($width -le 0 -or $height -le 0) {
+            continue
+        }
+
+        $filters += (
+            "drawbox=x={0}:y={1}:w={2}:h={3}:color={4}:t=fill" -f `
+                $x, $y, $width, $height, $color
+        )
+    }
+
+    if ($filters.Count -eq 0) {
+        throw "No masks with positive width and height were provided."
+    }
+
+    $filter = $filters -join ","
+    $outputFile = Join-Path $OutputDir "masked_$Name.mp4"
+
+    & $Ffmpeg -y -i $In -vf $filter $outputFile
+
+    if ($LASTEXITCODE -ne 0) {
+        throw "FFmpeg exited with code $LASTEXITCODE."
+    }
+}
+catch {
+    Write-Error $_
+    exit 1
+}

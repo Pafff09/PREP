@@ -3,7 +3,6 @@ import subprocess, threading, queue, json, sys, os
 from pathlib import Path
 
 # External libraries
-from tkinter.scrolledtext import ScrolledText
 from tkinter import filedialog, messagebox
 import ttkbootstrap as ttk
 import tkinter as tk

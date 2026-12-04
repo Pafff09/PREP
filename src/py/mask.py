@@ -1,4 +1,4 @@
-import os, subprocess, sys, queue, threading, colorsys, math
+import os, sys, json
 from pathlib import Path
 
 import cv2
@@ -9,6 +9,7 @@ from matplotlib.figure import Figure
 from matplotlib.widgets import RectangleSelector
 
 from src.py.queue_commands import QueueJobs
+from src.py.color_wheel import ColorWheel
 
 class AddMask:
     def __init__(self, parent, terminal):
@@ -20,8 +21,17 @@ class AddMask:
         parent.grid_rowconfigure(0, weight=1)
         parent.grid_columnconfigure(0, weight=1)
 
+        # Create the controls frame on the left of canvas
         self.controls_frame = ttk.Frame(parent, padding=(64, 16))
         self.controls_frame.grid(row=0, column=1, sticky="ns")
+
+        ### Mask Frame ###
+        self._build_mask_frame()
+
+        ### Color Wheel ###
+        self.color_frame = ttk.Labelframe(self.controls_frame, text="Mask color", padding=8)
+        self.color_frame.grid(row=0, column=0, sticky="ew")
+        self.color_wheel = ColorWheel(self.color_frame, on_color_change=self.update_selector_color)
 
         # Queueing jobs 
         self.mask_queue = QueueJobs(self.parent, terminal)
@@ -35,6 +45,7 @@ class AddMask:
         self.frame = None
         self.path = None
 
+        # Get OS
         self.user_operating_system = sys.platform
 
         if self.user_operating_system in ("linux", "linux2", "darwin"):
@@ -51,34 +62,34 @@ class AddMask:
         self.ax.text(0.5, 0.5, "Load both input and output",
                     ha="center", va="center", transform=self.ax.transAxes)
 
+        # Add canvas
         self.canvas = FigureCanvasTkAgg(self.fig, master=parent)
         self.canvas.get_tk_widget().grid(row=0, column=0, sticky="nsew")
 
-        self.selector = RectangleSelector(
-            self.ax,
-            self.on_select,
-            useblit=True,
-            button=[1],
-            minspanx=2,
-            minspany=2,
-            spancoords="pixels",
-            interactive=True,
-            props={
-                "facecolor": "#ff0000",
-                "edgecolor": "#ff0000",
-                "alpha": 0.25,
-                "fill": True,
-            }
-        )
+        # Add masks // Initialise with 1 mask
+        self.list_masks = {}
+        self.default_color_mask = "#7a7a7a"
+        self.active_mask_id = None
+        self._add_mask()
 
+        # Handle key presses & clicks
         self.canvas.mpl_connect("key_press_event", self.on_key_press)
+        self.canvas.mpl_connect("button_press_event", self._on_canvas_click)
 
-        self.add_color_picker()
+    ''' Controls methods '''
+    def _build_mask_frame(self):
 
-        self.x = 0
-        self.y = 0
-        self.width = 0
-        self.height = 0
+        self.masks_frame = ttk.Labelframe(self.controls_frame, text="Masks", padding=8)
+        self.masks_frame.grid(row=1, column=0, sticky="ew", pady=(0, 10))
+        self.mask_list = tk.Listbox(self.masks_frame, height=6, exportselection=False)
+        self.mask_list.grid(row=1, column=0, columnspan=2, sticky="ew")
+        self.mask_list.bind("<<ListboxSelect>>", self._on_mask_list_select)
+
+        ttk.Button(self.masks_frame, text="Add", command=self._add_mask
+                    ).grid(row=2, column=0, sticky="ew", padx=(0, 4), pady=(6, 0))
+
+        ttk.Button(self.masks_frame, text="Delete", command=self._delete_selected_mask
+                    ).grid(row=2, column=1, sticky="ew", padx=(4, 0), pady=(6, 0))
 
     def load_folder(self, input_dir, output_dir, ffmpeg_exe):
 
@@ -105,6 +116,8 @@ class AddMask:
             return
 
         return self.show_frame(self.index)
+
+    ''' Canva methods '''
 
     def show_frame(self, index):
 
@@ -140,239 +153,177 @@ class AddMask:
         self.ax.set_axis_off()
         self.canvas.draw_idle()
 
+    ''' Mask current video based on masks and color '''
+
     def mask_current_video(self):
-
-        if self.width <= 0 or self.height <= 0:
-            return
-
-        # Filename
         filename = os.path.splitext(self.files[self.index])[0]
 
-        parameters = [
-            self.ffmpeg_exe,
-            self.path,
-            str(self.x),
-            str(self.y),
-            str(self.width),
-            str(self.height),
-            str(self.mask_color),
-            self.output_dir,
-            filename,
-        ]
+        masks = []
+        for mask in self.list_masks.values():
+            values = mask["values"]
+            if values["width"] <= 0 or values["height"] <= 0:
+                continue
 
-        if self.user_operating_system in ("linux", "linux2", "darwin"):
-            command = ["sh", self.mask_script, *parameters]
+            hex_color = mask["color"]  # e.g. "#7f7f7f"
+            ffmpeg_color = "0x" + hex_color.lstrip("#").upper()
+
+            masks.append({
+                "x": values["x"],
+                "y": values["y"],
+                "width": values["width"],
+                "height": values["height"],
+                "color": ffmpeg_color,
+            })
+
+        if not masks:
+            return
+
+        masks_json = json.dumps(masks)
+
+        if self.user_operating_system == "win32":
+
+            command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                       "-File", self.mask_script, "-Ffmpeg", self.ffmpeg_exe, "-In", self.path,
+                       "-OutputDir", self.output_dir, "-Name", filename, "-MasksJson", masks_json]
         else:
-            command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", 
-                       "-File", self.mask_script, *parameters,]
+        
+            command = ["bash", self.mask_script, self.ffmpeg_exe, self.path, 
+                       self.output_dir, filename, masks_json]
 
-        # Append the new command and either start it, or queue it
         self.mask_queue.add(command, label=filename)
 
-    ''' Select color for Mask '''
-    
-    def add_color_picker(self, size=300):
+    ''' Add mask - multi-mask supported '''
 
-        ### Initial parameters ###
-        self.color_rgb = (127, 127, 127)
-        self._wheel_size = size
-        self._wheel_radius = size // 2 - 2
-        self._wheel_center = self._wheel_size / 2
-        self._hue_radius = round(self._wheel_radius * 0.78)
+    def _add_mask(self):
 
-        ### Title ###
-        ttk.Label(self.controls_frame, text="Pick color of the Mask"
-                  ).grid(row=0)
+        mask_id = max(self.list_masks, default=-1) + 1
 
-        ### Frame ###
-        self.color_canvas = tk.Canvas(
-            self.controls_frame,
-            width=size,
-            height=size,
-            highlightthickness=0,
-            cursor="crosshair",
-        )
-        self.color_canvas.grid(row=1, column=0)
+        if self.active_mask_id is not None:
+            self.list_masks[self.active_mask_id]["selector"].set_active(False)
 
-        self._draw_color_wheel()
-        self.color_marker = self.color_canvas.create_oval(
-            0, 0, 0, 0, outline="black", width=2
-        )
-
-        ### Handle click and drag to select colors from the wheel ###
-        self.color_canvas.bind("<Button-1>", self._pick_color_from_wheel)
-        self.color_canvas.bind("<B1-Motion>", self._pick_color_from_wheel)
-
-        ### RGB entries and preview swatch Frame ###
-        controls = tk.Frame(self.controls_frame)
-        controls.grid()
-
-        self.color_vars = []
-        self.color_entries = []
-
-        ### Add the RGB entry values ###
-        for pos, (channel, initial) in enumerate(zip(("R", "G", "B"), self.color_rgb)):
-            tk.Label(controls, text=channel).grid(row=2, column=pos*2, padx=(5, 2))
-
-            var = tk.StringVar(value=str(initial))
-            entry = tk.Entry(controls, textvariable=var, width=4)
-            entry.grid(row=2, column=pos*2+1, padx=(0, 5)) 
-            entry.bind("<Return>", self._update_color_from_entries)
-            entry.bind("<FocusOut>", self._update_color_from_entries)
-
-            self.color_vars.append(var)
-            self.color_entries.append(entry)
-
-        ### Add the preview box for the picked color ###
-        self.color_preview = tk.Canvas(
-            controls, width=27, height=22, highlightthickness=1
-        )
-        self.color_preview.grid(row=2, column=6, padx=(5, 0))
-
-        self._set_color_entries(self.color_rgb)
-        self._update_color_preview()
-
-    def _draw_color_wheel(self, step=2):
-
-        for y in range(0, self._wheel_size, step):
-            for x in range(0, self._wheel_size, step):
-                dx = x + step / 2 - self._wheel_center
-                dy = self._wheel_center - (y + step / 2)
-                distance = math.hypot(dx, dy)
-
-                if distance <= self._hue_radius:
-                    hue = (math.atan2(dy, dx) / (2 * math.pi)) % 1.0
-                    saturation = distance / self._hue_radius
-                    r, g, b = colorsys.hsv_to_rgb(hue, saturation, 1.0)
-                    color = f"#{round(r * 255):02x}{round(g * 255):02x}{round(b * 255):02x}"
-
-                elif distance <= self._wheel_radius:
-                    # Grayscale ring: black at the inner edge, white at the outer edge.
-                    amount = (distance - self._hue_radius) / (
-                        self._wheel_radius - self._hue_radius
-                    )
-                    gray = round(amount * 255)
-                    color = f"#{gray:02x}{gray:02x}{gray:02x}"
-
-                else:
-                    continue
-
-                self.color_canvas.create_rectangle(
-                    x, y, x + step, y + step,
-                    fill=color, outline=color
-                )
-
-    def _pick_color_from_wheel(self, event):
-
-        dx = event.x - self._wheel_center
-        dy = self._wheel_center - event.y
-        distance = math.hypot(dx, dy)
-
-        if distance > self._wheel_radius:
-            return
-
-        if distance > self._hue_radius:
-            # Select a gray from black to white.
-            amount = (distance - self._hue_radius) / (
-                self._wheel_radius - self._hue_radius
-            )
-            gray = round(amount * 255)
-            self.color_rgb = (gray, gray, gray)
+        if hasattr(self, "color_wheel"):
+            r, g, b = self.color_wheel.color_rgb
+            initial_color = f"#{r:02x}{g:02x}{b:02x}"
         else:
-            # Select a hue and saturation from the inner disk.
-            hue = (math.atan2(dy, dx) / (2 * math.pi)) % 1.0
-            saturation = distance / self._hue_radius
-            r, g, b = colorsys.hsv_to_rgb(hue, saturation, 1.0)
-            self.color_rgb = (round(r * 255), round(g * 255), round(b * 255))
+            initial_color = self.default_color_mask
 
-        self._set_color_entries(self.color_rgb)
-        self._update_color_preview()
-        self._position_wheel_marker(event.x, event.y)
-        self.update_selector_color()
-
-    def _position_wheel_marker(self, x, y):
-
-        marker_radius = 5
-        self.color_canvas.coords(
-            self.color_marker,
-            x - marker_radius, y - marker_radius,
-            x + marker_radius, y + marker_radius,
+        selector = RectangleSelector(
+            self.ax,
+            lambda start, end, mid=mask_id: self.on_select(start, end, mid),
+            useblit=True,
+            button=[1],
+            minspanx=2,
+            minspany=2,
+            spancoords="pixels",
+            interactive=True,
+            props={
+                "facecolor": initial_color,
+                "edgecolor": initial_color,
+                "alpha": 0.25,
+                "fill": True,
+            },
         )
 
-    def _update_color_from_entries(self, event=None):
+        self.list_masks[mask_id] = {
+            "selector": selector,
+            "values": {"x": 0, "y": 0, "width": 0, "height": 0},
+            "color": initial_color,
+        }
 
-        try:
-            rgb = tuple(int(var.get()) for var in self.color_vars)
-        except ValueError:
-            return
+        self.active_mask_id = mask_id
+        self._refresh_mask_list(select_id=mask_id)
 
-        if any(value < 0 or value > 255 for value in rgb):
-            return
+    def _refresh_mask_list(self, select_id=None):
+        self.mask_list.delete(0, tk.END)
 
-        # Position the marker for colors representable on the wheel.
-        r, g, b = (value / 255 for value in rgb)
-
-        if r == g == b:
-            # Map black to the ring's inner edge and white to its outer edge.
-            distance = self._hue_radius + r * (
-                self._wheel_radius - self._hue_radius
+        for mask_id in self.list_masks:
+            values = self.list_masks[mask_id]["values"]
+            label = (
+                f"Mask {mask_id + 1}: "
+                f"x={values['x']}, y={values['y']}, "
+                f"w={values['width']}, h={values['height']}"
             )
-            x = self._wheel_center + distance
-            y = self._wheel_center
-            self._position_wheel_marker(x, y)
+            self.mask_list.insert(tk.END, label)
 
-        else:
-            hue, saturation, value = colorsys.rgb_to_hsv(r, g, b)
+        if select_id in self.list_masks:
+            index = list(self.list_masks).index(select_id)
+            self.mask_list.selection_set(index)
+            self.mask_list.activate(index)
 
-            if value == 1:
-                angle = hue * 2 * math.pi
-                distance = saturation * self._hue_radius
-                x = self._wheel_center + math.cos(angle) * distance
-                y = self._wheel_center - math.sin(angle) * distance
-                self._position_wheel_marker(x, y)
+    def _on_mask_list_select(self, event=None):
+        selected = self.mask_list.curselection()
+        if not selected:
+            return
 
-        self.color_rgb = rgb
-        self._update_color_preview()
-        self.update_selector_color()
+        mask_id = list(self.list_masks)[selected[0]]
 
-    def _set_color_entries(self, rgb):
-        for var, value in zip(self.color_vars, rgb):
-            var.set(str(value))
+        if self.active_mask_id in self.list_masks:
+            self.list_masks[self.active_mask_id]["selector"].set_active(False)
 
-    def _update_color_preview(self):
-        r, g, b = self.color_rgb
-        color = f"#{r:02x}{g:02x}{b:02x}"
-        self.color_preview.configure(background=color)
-        self.mask_color = f"0x{r:02X}{g:02X}{b:02X}"
-
-    def update_selector_color(self):
-
-        # Get Hex color
-        r, g, b = self.color_rgb
-        color = f"#{r:02x}{g:02x}{b:02x}"
-
-        # The selector may not have a visible rectangle yet.
-        mask = getattr(self.selector, "_selection_artist", None)
-
-        if mask is not None:
-            mask.set_facecolor(color)
-            mask.set_edgecolor(color)
-
+        self.active_mask_id = mask_id
+        self.list_masks[mask_id]["selector"].set_active(True)
         self.canvas.draw_idle()
 
+    def _delete_selected_mask(self):
+        selected = self.mask_list.curselection()
+        if not selected:
+            return
+
+        mask_id = list(self.list_masks)[selected[0]]
+        selector = self.list_masks[mask_id]["selector"]
+        selector.set_active(False)
+        selector.disconnect_events()
+
+        # Remove the selector's rectangle and handles from the axes
+        for artist in selector.artists:
+            artist.set_visible(False)
+
+        del self.list_masks[mask_id]
+
+        if self.active_mask_id == mask_id:
+            self.active_mask_id = None
+
+        next_id = next(iter(self.list_masks), None)
+        if next_id is not None:
+            self.active_mask_id = next_id
+            self.list_masks[next_id]["selector"].set_active(True)
+
+        self._refresh_mask_list(select_id=next_id)
+        self.canvas.draw_idle()
+
+    ''' Color the mask - Methods '''
+
+    def update_selector_color(self, rgb):
+        if self.active_mask_id is None:
+            return
+
+        color = f"#{rgb[0]:02x}{rgb[1]:02x}{rgb[2]:02x}"
+        mask = self.list_masks[self.active_mask_id]
+
+        # Store the color for this mask and update its rectangle.
+        mask["color"] = color
+        mask["selector"].set_props(
+            facecolor=color,
+            edgecolor=color,
+        )
+
+        self.canvas.draw_idle()
+    
     ''' Handle events in the PLT methods '''
 
-    def on_select(self, start, end):
+    def on_select(self, start, end, mask_id):
 
         if start.xdata is None or start.ydata is None:
             return
         if end.xdata is None or end.ydata is None:
             return
 
-        self.x = int(min(start.xdata, end.xdata))
-        self.y = int(min(start.ydata, end.ydata))
-        self.width = int(abs(end.xdata - start.xdata))
-        self.height = int(abs(end.ydata - start.ydata))
+        self._refresh_mask_list(select_id=mask_id)
+
+        self.list_masks[mask_id]["values"]["x"] = int(min(start.xdata, end.xdata))
+        self.list_masks[mask_id]["values"]["y"] = int(min(start.ydata, end.ydata))
+        self.list_masks[mask_id]["values"]["width"] = int(abs(end.xdata - start.xdata))
+        self.list_masks[mask_id]["values"]["height"] = int(abs(end.ydata - start.ydata))
 
     def on_key_press(self, event):
 
@@ -405,3 +356,15 @@ class AddMask:
                 self.ax.text(0.5, 0.5, f"No more files in {self.input_dir}\n Wait for the queued files to be processed", ha="center", va="center", transform=self.ax.transAxes)
                 self.ax.set_axis_off()
                 self.canvas.draw_idle()
+
+    def _on_canvas_click(self, event):
+
+        if event.button != 3 or self.active_mask_id is None:
+            return
+
+        mask = self.list_masks[self.active_mask_id]
+        mask["selector"].extents = (0, 0, 0, 0)
+        mask["values"] = {"x": 0, "y": 0, "width": 0, "height": 0}
+
+        self._refresh_mask_list(select_id=self.active_mask_id)
+        self.canvas.draw_idle()
