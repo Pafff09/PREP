@@ -19,6 +19,9 @@ param(
     [int]$Height,
 
     [Parameter(Mandatory = $true)]
+    [string]$Color,
+
+    [Parameter(Mandatory = $true)]
     [string]$OutputDir,
 
     [Parameter(Mandatory = $true)]
@@ -26,7 +29,7 @@ param(
 )
 
 # Create filter
-$filter = "drawbox=x=$X0`:y=$Y0`:w=$Width`:h=$Height`:color=black`:t=fill"
+$filter = "drawbox=x=$X0`:y=$Y0`:w=$Width`:h=$Height`:color=$Color`:t=fill"
 
 # Create the output file
 $outputFile = Join-Path $OutputDir "masked_${Name}.mp4"

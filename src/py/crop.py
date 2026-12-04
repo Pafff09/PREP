@@ -73,7 +73,6 @@ class ContourCropper:
         self.controls_frame = ttk.Frame(parent, padding=(64, 16))
         self.controls_frame.grid(row=0, column=1, sticky="ns")
 
-
         self.fig = Figure(figsize=(8, 5))
         self.ax = self.fig.add_subplot(111)
         self.fig.subplots_adjust(left=0.02, right=0.98, top=0.95, bottom=0.05)
