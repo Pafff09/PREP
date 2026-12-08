@@ -164,6 +164,7 @@ class App(ttk.Window):
     ''' BUILD PAGES '''
 
     def _build_layout(self):
+
         self.grid_columnconfigure(0, weight=1)
         self.grid_rowconfigure(1, weight=1)
 
@@ -181,21 +182,6 @@ class App(ttk.Window):
         button_bar = ttk.Frame(top_bar)
         button_bar.grid(row=0, column=1, sticky="e")
 
-        page_names = ["Home", "Cap FPS", "Contrast", "Crop", "Mask", "Letter Box"]
-        page_icons = ["house-door-fill", "camera-video-fill", "brightness-high-fill",
-                       "crop", "bounding-box", "mailbox2"]
-
-        for name, icon in zip(page_names, page_icons):
-            button = ttk.Button(
-                button_bar,
-                text=name,
-                icon=icon,
-                bootstyle="secondary outline",
-                command=lambda page=name: self.show_page(page),
-            )
-            button.pack(side="left", padx=4)
-            self.nav_buttons[name] = button
-
         # Main page area
         self.page_area = ttk.Frame(self, padding=20)
         self.page_area.grid(row=1, column=0, sticky="nsew")
@@ -206,14 +192,34 @@ class App(ttk.Window):
         self.terminal_frame, self.terminal = self._new_terminal(self.page_area)
         self.terminal_frame.grid(row=1, column=0, columnspan=3, sticky="nsew", pady=(12, 16))
 
-        # Build pages
+        # Build Non-canva pages
         self._build_home_page()
         self._build_cap_fps_page()
-        self._build_contrast_page()
-        self._build_crop_page()
-        self._build_mask_page()
-        self._build_letter_box_page()
-    
+
+        page_canvas = {"Home":{"icon" : "house-door-fill", "func" : None},
+                       "Cap FPS":{"icon" : "camera-video-fill", "func" : None},
+                       "Contrast":{"icon" : "brightness-high-fill", "func" : Contrast},
+                       "Crop":{"icon" : "crop", "func" : ContourCropper},
+                       "Mask":{"icon" : "bounding-box", "func" : AddMask},
+                       "Letter Box":{"icon" : "mailbox2", "func" : LetterBox}}
+
+        for name, values in page_canvas.items():
+
+            # Button
+            button = ttk.Button(
+                button_bar,
+                text=name,
+                icon=values["icon"],
+                bootstyle="secondary outline",
+                command=lambda page=name: self.show_page(page),
+            )
+            button.pack(side="left", padx=4)
+            self.nav_buttons[name] = button
+
+            # Build page
+            if values["func"]:
+                self._build_canva_page(name, values["func"])
+            
     def _build_home_page(self):
 
         # Create/Config the Frame for the page
@@ -285,51 +291,18 @@ class App(ttk.Window):
 
         self.__add_run(page, page_name, self.run_cap_fps, row=6)
 
-    def _build_letter_box_page(self):
+    def _build_canva_page(self, page_name, tool_func):
 
-        page_name = "Letter Box"
         page = self.__create_frame(page_name)
         self.__add_title(page, page_name)
         self.__add_input(page, page_name)
         self.__add_filelist(page, page_name)
         self.__add_output(page, page_name)
         canva = self.__add_canvas(page)
-        self.file_pages[page_name]["tool"] = LetterBox(canva, self.terminal)
-
-    def _build_contrast_page(self):
-
-        page_name = "Contrast"
-        page = self.__create_frame(page_name, canvas=True)
-        self.__add_title(page, page_name)
-        self.__add_input(page, page_name)
-        self.__add_filelist(page, page_name)
-        self.__add_output(page, page_name)
-        canva = self.__add_canvas(page)
-        self.file_pages[page_name]["tool"] = Contrast(canva, self.terminal)
-
-    def _build_crop_page(self):
-
-        page_name = "Crop"      
-        page = self.__create_frame(page_name, canvas=True)
-        self.__add_title(page, page_name)
-        self.__add_input(page, page_name)
-        self.__add_filelist(page, page_name)
-        self.__add_output(page, page_name)
-        canva = self.__add_canvas(page)
-        self.file_pages[page_name]["tool"] = ContourCropper(canva, self.terminal)
-
-    def _build_mask_page(self):
-
-        page_name = "Mask"           
-        page = self.__create_frame(page_name, canvas=True)
-        self.__add_title(page, page_name)
-        self.__add_input(page, page_name)
-        self.__add_filelist(page, page_name)
-        self.__add_output(page, page_name)
-        canva = self.__add_canvas(page)
-        self.file_pages[page_name]["tool"] = AddMask(canva, self.terminal)
+        self.file_pages[page_name]["tool"] = tool_func(canva, self.terminal)
 
     def show_page(self, page_name):
+        
         self.pages[page_name].tkraise()
 
         for name, button in self.nav_buttons.items():
@@ -567,12 +540,6 @@ class App(ttk.Window):
         if self.file_pages[page_name]["tool"] != None:
             self.load_external_python_scripts(page_name)
 
-    def ensure_output_directory(self, directory):
-        """Create the output directory if it doesn't exist."""
-        path = Path(directory).expanduser()
-        path.mkdir(parents=True, exist_ok=True)
-        return str(path.resolve())
-
     ''' RUN SCRIPTS '''
 
     def _is_script_valid_to_run(self, input_dir, output_dir):
@@ -605,30 +572,6 @@ class App(ttk.Window):
             return 1
 
         return 0
-
-    def run_letter_box(self):
-        page = self.file_pages["Letter Box"]
-        input_dir = page["input_dir"].get().strip()
-        output_dir = page["output_dir"].get().strip()
-
-        if self._is_script_valid_to_run(input_dir, output_dir) == 1:
-            return
-
-        width = self.letterbox_width.get().strip()
-        height = self.letterbox_height.get().strip()
-
-        try:
-            if int(width) <= 0 or int(height) <= 0:
-                raise ValueError
-        except ValueError:
-            messagebox.showerror(
-                "Invalid size",
-                "Width and Height should be a positive integer",
-                parent=self,
-            )
-            return
-
-        self.start_script(LETTER_BOX_SCRIPT, [self.storage["path_ffmpeg"], input_dir, output_dir, width, height], page["status"])
 
     def run_cap_fps(self):
         ffmpeg_exe = self.storage["path_ffmpeg"]
