@@ -12,6 +12,7 @@ import cv2
 from src.py.crop import ContourCropper
 from src.py.contrast import Contrast
 from src.py.mask import AddMask
+from src.py.letter_box import LetterBox
 
 ### General paths ###
 PAHT_STORAGE = os.path.join("storage", "paths.json")
@@ -65,10 +66,6 @@ class App(ttk.Window):
 
         # Cap FPS Parameters
         self.target_frames = tk.StringVar(value="25")
-
-        # Leterbox Parameters
-        self.letterbox_width = tk.StringVar(value="672")
-        self.letterbox_height = tk.StringVar(value="672")
 
         # Build the layout and initialise the program in the "Home" page
         self._build_layout()
@@ -185,11 +182,14 @@ class App(ttk.Window):
         button_bar.grid(row=0, column=1, sticky="e")
 
         page_names = ["Home", "Cap FPS", "Contrast", "Crop", "Mask", "Letter Box"]
+        page_icons = ["house-door-fill", "camera-video-fill", "brightness-high-fill",
+                       "crop", "bounding-box", "mailbox2"]
 
-        for name in page_names:
+        for name, icon in zip(page_names, page_icons):
             button = ttk.Button(
                 button_bar,
                 text=name,
+                icon=icon,
                 bootstyle="secondary outline",
                 command=lambda page=name: self.show_page(page),
             )
@@ -206,6 +206,7 @@ class App(ttk.Window):
         self.terminal_frame, self.terminal = self._new_terminal(self.page_area)
         self.terminal_frame.grid(row=1, column=0, columnspan=3, sticky="nsew", pady=(12, 16))
 
+        # Build pages
         self._build_home_page()
         self._build_cap_fps_page()
         self._build_contrast_page()
@@ -292,21 +293,8 @@ class App(ttk.Window):
         self.__add_input(page, page_name)
         self.__add_filelist(page, page_name)
         self.__add_output(page, page_name)
-
-        ### Width & Height ###
-        parameters_frame = ttk.Frame(page)
-        parameters_frame.grid(row=4, column=0, columnspan=2, sticky="w", padx=(0, 10), pady=6)
-        ttk.Label(parameters_frame, text="Width:"
-                  ).grid(row=0, column=0, sticky="w", padx=(0, 10), pady=6)
-        ttk.Entry(parameters_frame, textvariable=self.letterbox_width, width=12
-                  ).grid(row=0, column=1, sticky="w", pady=6)
-
-        ttk.Label(parameters_frame, text="Height:"
-                  ).grid(row=0, column=3, sticky="w", padx=(10, 10), pady=6)
-        ttk.Entry(parameters_frame, textvariable=self.letterbox_height, width=12
-                  ).grid(row=0, column=4, sticky="w", pady=6)
-
-        self.__add_run(page, page_name, self.run_letter_box)
+        canva = self.__add_canvas(page)
+        self.file_pages[page_name]["tool"] = LetterBox(canva, self.terminal)
 
     def _build_contrast_page(self):
 
@@ -351,7 +339,8 @@ class App(ttk.Window):
     ''' TREEVIEWER/TERMINAL METHODS '''
 
     def _new_terminal(self, parent):
-        frame = ttk.Frame(parent)
+
+        frame = ttk.LabelFrame(parent, text="Terminal")
 
         terminal = tk.Text(
             frame, height=10, wrap="word",

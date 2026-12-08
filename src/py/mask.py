@@ -164,7 +164,7 @@ class AddMask:
             if values["width"] <= 0 or values["height"] <= 0:
                 continue
 
-            hex_color = mask["color"]  # e.g. "#7f7f7f"
+            hex_color = mask["color"] 
             ffmpeg_color = "0x" + hex_color.lstrip("#").upper()
 
             masks.append({

@@ -1,22 +1,16 @@
 #!/bin/bash
 
-### Load ffmpeg from path ###
 ffmpeg=$1
+input_dir=$2
+output_dir=$3
+width=$4
+height=$5
+color=$6
 
-### Parameters ###
-INPUT_DIR=$2
-OUTPUT_DIR=$3
-WIDTH=$4
-HEIGHT=$5
+filter="scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:${color}"
 
-### LOOP all Files from INPUT_DIR ###
-cd $INPUT_DIR
-for file in *
-do  
-    # Resize the video to the desired WIDTH x HEIGHT
-    # Add the padding
-    $ffmpeg -y -i $file\
-            -vf "scale=(iw*sar)*min($WIDTH/(iw*sar)\,$HEIGHT/ih):ih*min($WIDTH/(iw*sar)\,$HEIGHT/ih),\
-            pad=$WIDTH:$HEIGHT:($WIDTH-iw*min($WIDTH/iw\,$HEIGHT/ih))/2:($HEIGHT-ih*min($WIDTH/iw\,$HEIGHT/ih))/2"\
-            $OUTPUT_DIR/$file
+find "$input_dir" -maxdepth 1 -type f -print0 |
+while IFS= read -r -d '' file; do
+    output_file="$output_dir/$(basename "$file")"
+    "$ffmpeg" -y -i "$file" -vf "$filter" "$output_file"
 done

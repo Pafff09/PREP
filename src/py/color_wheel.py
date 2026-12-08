@@ -20,10 +20,6 @@ class ColorWheel:
 
     def add_color_picker(self, size):
 
-        ### Title ###
-        ttk.Label(self.parent, text="Pick color of the Mask"
-                  ).grid(row=0)
-
         ### Frame ###
         self.color_canvas = tk.Canvas(
             self.parent,
@@ -32,7 +28,7 @@ class ColorWheel:
             highlightthickness=0,
             cursor="crosshair",
         )
-        self.color_canvas.grid(row=1, column=0)
+        self.color_canvas.grid(row=0, column=0)
 
         self._draw_color_wheel()
         self.color_marker = self.color_canvas.create_oval(
@@ -52,11 +48,11 @@ class ColorWheel:
 
         ### Add the RGB entry values ###
         for pos, (channel, initial) in enumerate(zip(("R", "G", "B"), self.color_rgb)):
-            tk.Label(controls, text=channel).grid(row=2, column=pos*2, padx=(5, 2))
+            tk.Label(controls, text=channel).grid(row=1, column=pos*2, padx=(5, 2))
 
             var = tk.StringVar(value=str(initial))
             entry = tk.Entry(controls, textvariable=var, width=4)
-            entry.grid(row=2, column=pos*2+1, padx=(0, 5)) 
+            entry.grid(row=1, column=pos*2+1, padx=(0, 5)) 
             entry.bind("<Return>", self._update_color_from_entries)
             entry.bind("<FocusOut>", self._update_color_from_entries)
 
@@ -67,7 +63,7 @@ class ColorWheel:
         self.color_preview = tk.Canvas(
             controls, width=27, height=22, highlightthickness=1
         )
-        self.color_preview.grid(row=2, column=6, padx=(5, 0))
+        self.color_preview.grid(row=1, column=6, padx=(5, 0))
 
         self._set_color_entries(self.color_rgb)
         self._update_color_preview()
