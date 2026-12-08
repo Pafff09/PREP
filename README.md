@@ -89,6 +89,7 @@ Used for easier and faster dataset preparation for machine learning algorithms a
 
     Input : <str> Directory containing video files
               (it must only contain the files letter boxed)
+            Color Wheel : Select the color of the mask (alpha values not supported yet)
             <width>  : Width of the desired video
             <height> : Height of the desired video
 
