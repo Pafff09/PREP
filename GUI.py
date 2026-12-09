@@ -30,12 +30,10 @@ user_operating_system = sys.platform
 ### Bash/Zsh scripts for Linux and Mac ###
 if user_operating_system in ["linux", "linux2", "darwin"]:
     CAP_FPS_SCRIPT = os.path.join("src", "sh", "cap_fps.sh")
-    LETTER_BOX_SCRIPT = os.path.join("src", "sh", "letter_box.sh")
     TEST_SETTINGS_SCRIPT = os.path.join("src", "sh", "test_settings.sh")
 ### Powershell scripts for Windows ###
 elif user_operating_system == "win32":
     CAP_FPS_SCRIPT = os.path.join("src", "ps1", "cap_fps.ps1")
-    LETTER_BOX_SCRIPT = os.path.join("src", "ps1", "letter_box.ps1")
     TEST_SETTINGS_SCRIPT = os.path.join("src", "ps1", "test_settings.ps1")
 
 class App(ttk.Window):
@@ -302,7 +300,7 @@ class App(ttk.Window):
         self.file_pages[page_name]["tool"] = tool_func(canva, self.terminal)
 
     def show_page(self, page_name):
-        
+
         self.pages[page_name].tkraise()
 
         for name, button in self.nav_buttons.items():

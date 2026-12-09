@@ -2,6 +2,7 @@ import math, colorsys
 
 import tkinter as tk
 import ttkbootstrap as ttk
+from PIL import Image, ImageTk
 
 class ColorWheel:
     def __init__(self, parent, size=300, on_color_change=None):
@@ -20,7 +21,6 @@ class ColorWheel:
 
     def add_color_picker(self, size):
 
-        ### Frame ###
         self.color_canvas = tk.Canvas(
             self.parent,
             width=size,
@@ -35,9 +35,25 @@ class ColorWheel:
             0, 0, 0, 0, outline="black", width=2
         )
 
-        ### Handle click and drag to select colors from the wheel ###
         self.color_canvas.bind("<Button-1>", self._pick_color_from_wheel)
         self.color_canvas.bind("<B1-Motion>", self._pick_color_from_wheel)
+
+        # Separate grayscale strip
+        self.gray_canvas = tk.Canvas(
+            self.parent,
+            width=24,
+            height=size,
+            highlightthickness=0,
+            cursor="hand2",
+        )
+        self.gray_canvas.grid(row=0, column=1, padx=(8, 0))
+
+        self._draw_gray_strip()
+        self.gray_marker = self.gray_canvas.create_line(
+            0, 0, 24, 0, fill="red", width=2
+        )
+        self.gray_canvas.bind("<Button-1>", self._pick_gray)
+        self.gray_canvas.bind("<B1-Motion>", self._pick_gray)
 
         ### RGB entries and preview swatch Frame ###
         controls = tk.Frame(self.parent)
@@ -70,38 +86,71 @@ class ColorWheel:
 
     '''
     Draw color gradient for the wheel
-        Contains the RGB gradient with an external GRAY gradient
     '''
-    def _draw_color_wheel(self, step=2):
+    def _draw_color_wheel(self):
+        size = self._wheel_size
+        center = self._wheel_center
+        radius = self._hue_radius
 
-        for y in range(0, self._wheel_size, step):
-            for x in range(0, self._wheel_size, step):
-                dx = x + step / 2 - self._wheel_center
-                dy = self._wheel_center - (y + step / 2)
+        pixels = []
+
+        for y in range(size):
+            for x in range(size):
+                dx = x + 0.5 - center
+                dy = center - (y + 0.5)
                 distance = math.hypot(dx, dy)
 
-                if distance <= self._hue_radius:
+                if distance <= radius:
                     hue = (math.atan2(dy, dx) / (2 * math.pi)) % 1.0
-                    saturation = distance / self._hue_radius
+                    saturation = distance / radius
                     r, g, b = colorsys.hsv_to_rgb(hue, saturation, 1.0)
-                    color = f"#{round(r * 255):02x}{round(g * 255):02x}{round(b * 255):02x}"
-
-                elif distance <= self._wheel_radius:
-
-                    # Grayscale ring: black at the inner edge, white at the outer edge
-                    amount = (distance - self._hue_radius) / (
-                        self._wheel_radius - self._hue_radius
-                    )
-                    gray = round(amount * 255)
-                    color = f"#{gray:02x}{gray:02x}{gray:02x}"
-
+                    pixels.append((
+                        round(r * 255),
+                        round(g * 255),
+                        round(b * 255),
+                        255,
+                    ))
                 else:
-                    continue
+                    pixels.append((0, 0, 0, 0))
 
-                self.color_canvas.create_rectangle(
-                    x, y, x + step, y + step,
-                    fill=color, outline=color
-                )
+        image = Image.new("RGBA", (size, size))
+        image.putdata(pixels)
+
+        # Keep a reference so Tkinter doesn't discard the image.
+        self._wheel_image = ImageTk.PhotoImage(image)
+        self.color_canvas.create_image(
+            0, 0, anchor="nw", image=self._wheel_image
+        )
+
+    def _draw_gray_strip(self):
+
+        width = 24
+        height = self._wheel_size
+
+        pixels = []
+        for y in range(height):
+            gray = round(255 * (1 - y / (height - 1)))
+            pixels.extend([(gray, gray, gray)] * width)
+
+        image = Image.new("RGB", (width, height))
+        image.putdata(pixels)
+
+        self._gray_image = ImageTk.PhotoImage(image)
+        self.gray_canvas.create_image(
+            0, 0, anchor="nw", image=self._gray_image
+        )
+
+
+    def _pick_gray(self, event):
+
+        y = max(0, min(event.y, self._wheel_size - 1))
+        gray = round(255 * (1 - y / (self._wheel_size - 1)))
+
+        self.color_rgb = (gray, gray, gray)
+        self._set_color_entries(self.color_rgb)
+        self._update_color_preview()
+        self.gray_canvas.coords(self.gray_marker, 0, y, 24, y)
+        self._notify_color_changed()
 
     def _pick_color_from_wheel(self, event):
 
@@ -109,23 +158,14 @@ class ColorWheel:
         dy = self._wheel_center - event.y
         distance = math.hypot(dx, dy)
 
-        if distance > self._wheel_radius:
+        if distance > self._hue_radius:
             return
 
-        if distance > self._hue_radius:
-            # Select a gray from black to white
-            amount = (distance - self._hue_radius) / (
-                self._wheel_radius - self._hue_radius
-            )
-            gray = round(amount * 255)
-            self.color_rgb = (gray, gray, gray)
-        else:
-
-            # Select a hue and saturation from the inner disk
-            hue = (math.atan2(dy, dx) / (2 * math.pi)) % 1.0
-            saturation = distance / self._hue_radius
-            r, g, b = colorsys.hsv_to_rgb(hue, saturation, 1.0)
-            self.color_rgb = (round(r * 255), round(g * 255), round(b * 255))
+        # Select a hue and saturation from the inner disk
+        hue = (math.atan2(dy, dx) / (2 * math.pi)) % 1.0
+        saturation = distance / self._hue_radius
+        r, g, b = colorsys.hsv_to_rgb(hue, saturation, 1.0)
+        self.color_rgb = (round(r * 255), round(g * 255), round(b * 255))
 
         self._set_color_entries(self.color_rgb)
         self._update_color_preview()
@@ -151,18 +191,15 @@ class ColorWheel:
         if any(value < 0 or value > 255 for value in rgb):
             return
 
-        # Position the marker for colors representable on the wheel.
+        # Position the marker for colors representable on the wheel
         r, g, b = (value / 255 for value in rgb)
 
+        ### If gray, update in the graybar ###
         if r == g == b:
-            # Map black to the ring's inner edge and white to its outer edge.
-            distance = self._hue_radius + r * (
-                self._wheel_radius - self._hue_radius
-            )
-            x = self._wheel_center + distance
-            y = self._wheel_center
-            self._position_wheel_marker(x, y)
+            y = (1 - r) * (self._wheel_size - 1)
+            self.gray_canvas.coords(self.gray_marker, 0, y, 24, y)
 
+        ### Else, update in the color wheel ###
         else:
             hue, saturation, value = colorsys.rgb_to_hsv(r, g, b)
 

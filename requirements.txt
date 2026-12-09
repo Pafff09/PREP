@@ -1,4 +1,5 @@
 numpy
+pillow
 matplotlib
 opencv-python
 ttkbootstrap
