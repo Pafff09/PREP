@@ -1,7 +1,6 @@
 import math, colorsys
 
 import tkinter as tk
-import ttkbootstrap as ttk
 from PIL import Image, ImageTk
 
 class ColorWheel:
@@ -139,7 +138,6 @@ class ColorWheel:
         self.gray_canvas.create_image(
             0, 0, anchor="nw", image=self._gray_image
         )
-
 
     def _pick_gray(self, event):
 

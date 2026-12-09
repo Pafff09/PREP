@@ -9,7 +9,7 @@ from matplotlib.figure import Figure
 from matplotlib.widgets import RectangleSelector
 
 from src.py.queue_commands import QueueJobs
-from src.py.color_wheel import ColorWheel
+from src.py.widgets.color_wheel import ColorWheel
 
 class AddMask:
     def __init__(self, parent, terminal):

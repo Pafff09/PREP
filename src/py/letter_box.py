@@ -7,7 +7,7 @@ import ttkbootstrap as ttk
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
-from src.py.color_wheel import ColorWheel
+from src.py.widgets.color_wheel import ColorWheel
 
 class LetterBox:
     def __init__(self, parent, terminal):

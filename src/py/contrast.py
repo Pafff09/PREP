@@ -11,6 +11,7 @@ from matplotlib.figure import Figure
 
 # Internal scripts
 from src.py.queue_commands import QueueJobs
+from src.py.widgets.video_player import VideoPlayer
 
 class Contrast:
     def __init__(self, parent, terminal):
@@ -70,14 +71,24 @@ class Contrast:
         self.show_frame(0, redraw=False)
 
     def _build_canvas(self, parent):
+
+        self.preview = ttk.Frame(parent)
+        self.preview.pack(side="left", fill="both", expand=True)
+
         self.fig = Figure(figsize=(8, 5))
         self.ax = self.fig.add_subplot(111)
         self.ax.set_axis_off()
-        self.ax.text(0.5, 0.5, "Load both input and output",
-                    ha="center", va="center", transform=self.ax.transAxes)
-        self.canvas = FigureCanvasTkAgg(self.fig, master=parent)
-        self.canvas.get_tk_widget().pack(side="left", fill="both", expand=True)
+        self.ax.text(
+            0.5, 0.5, "Load both input and output",
+            ha="center", va="center", transform=self.ax.transAxes,
+        )
+
+        self.canvas = FigureCanvasTkAgg(self.fig, master=self.preview)
+        self.canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
         self.canvas.mpl_connect("key_press_event", self.on_key_press)
+
+        self.player = VideoPlayer(self.preview, on_frame=self._display_video_frame)
+        self.player.pack(side="bottom", fill="x", padx=12, pady=(10, 10))
 
     ### EQ methods ###
 
@@ -136,31 +147,43 @@ class Contrast:
         self.CONTRAST = float(self.contrast_var.get())
         self.redraw()
 
+    ### Timeline methods ###
+    def _display_video_frame(self, frame, frame_index):
+        self.frame = frame
+        self.frame_inx = frame_index
+        self.redraw()
+
     ### Draw on CANVAS methods ###
-
     def show_frame(self, index, redraw=True):
-        self.index = index
-        self.path = os.path.join(self.input_dir, self.files[index])
 
-        capture = cv2.VideoCapture(self.path)
-        capture.set(cv2.CAP_PROP_POS_FRAMES, self.frame_inx)
-        success, frame = capture.read()
-        capture.release()
-
-        if not success or frame is None:
-            self.show_message(f"Could not read a frame from:\n{self.path}")
+        if not self.files:
+            self.show_message("No files found")
             return
 
-        self.frame = frame
+        if index < 0 or index >= len(self.files):
+            return
 
-        if not redraw:
-            gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        self.index = index
+        self.frame_inx = 0
+        self.path = os.path.join(self.input_dir, self.files[index])
+
+        try:
+            self.player.load(self.path)
+        except OSError as exc:
+            self.show_message(str(exc))
+            return
+
+        # Set the initial slider-related values from the first frame.
+        if self.frame is not None:
+            gray = cv2.cvtColor(self.frame, cv2.COLOR_BGR2GRAY)
             self.BRIGHTNESS = float(np.mean(gray))
             self.CONTRAST = float(np.std(gray))
 
-            # Set the controls to this frame's initial brightness and contrast.
-            self.brightness_var.set(self.BRIGHTNESS)
-            self.contrast_var.set(self.CONTRAST)
+            if not redraw:
+                self.brightness_var.set(self.BRIGHTNESS)
+                self.contrast_var.set(self.CONTRAST)
+
+            self.redraw()
 
         self.redraw()
 
