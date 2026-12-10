@@ -4,11 +4,15 @@
 
 <h1 align="center">Preprocess Recordings of Ethological Protocols (PREP)</h1>
 
-GUI-based pipeline using FFMPEG allowing for the pre-process of standardised behavioural protocol recordings. 
-Used for easier and faster dataset preparation for machine learning algorithms and statistical analysis. 
+GUI-based pipeline using *FFMPEG* allowing for the preprocess of standardised behavioural protocol recordings. Practical use for easier and faster dataset preparation for **machine learning** algorithms and **statistical analysis**. 
 
 <div style="text-align: center;">
-  <img src="./assets/features.png" width="1600" style="display: block; margin: 0 auto;">
+
+  ## Features
+  <img src="./assets/features.png" alt="Features" width="1600" style="display: block; margin: 0 auto;">
+
+  ## Exemple of Usage  
+  <img src="./assets/gui_usage.png" alt="Exemple of usage" width="1600" style="display: block; margin: 0 auto;">
 </div>
 
 # Installation & Set-up
@@ -26,7 +30,6 @@ Used for easier and faster dataset preparation for machine learning algorithms a
 ### System Requirements
 
 - Python 3.10+
-- Pip
 - FFMPEG
 - Linux (bash). Windows (powershell). No idea on Mac
 
@@ -108,6 +111,8 @@ Used for easier and faster dataset preparation for machine learning algorithms a
     B           - Toggles manual mode in "Crop" to draw a manual bounding box
 
     ENTER       - Applies filters and moves to the next video ("Constrast", "Crop" & "Mask")
+
+    SPACE       - Play/Pause video player ("Contrast")
 
 ## AI disclosure
 
