@@ -115,11 +115,15 @@ class App(ttk.Window):
                     command=lambda: self.choose_input_directory(page_name, which=which),
                     ).grid(row=row, column=2, padx=(8, 0), pady=6)
 
-    def __add_filelist(self, page, page_name, row=2):
+    def __add_filelist(self, page, page_name, row=2, columnspan=1, canva=True):
 
-        files_frame, file_list = self._new_file_list(page)
+        if canva == True:
+            page.grid_columnconfigure(0, weight=1) 
+            page.grid_columnconfigure(1, weight=2)
+            page.grid_rowconfigure(0, weight=1)
 
-        files_frame.grid(row=row, column=0, columnspan=3, sticky="nsew", pady=(12, 16))
+        file_frame, file_list = self._new_file_list(page)
+        file_frame.grid(row=row, column=0, columnspan=columnspan, sticky="nsew")
 
         ### Add to file_pages ###
         self.file_pages[page_name]["file_list"] = file_list
@@ -278,7 +282,7 @@ class App(ttk.Window):
         page = self.__create_frame(page_name)
         self.__add_title(page, page_name)
         self.__add_input(page, page_name, which="fps")
-        self.__add_filelist(page, page_name)
+        self.__add_filelist(page, page_name, canva=False, columnspan=3)
         self.__add_output(page, page_name)
 
         # Desired FPS 
