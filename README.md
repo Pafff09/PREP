@@ -112,7 +112,7 @@ GUI-based pipeline using *FFMPEG* allowing for the preprocess of standardised be
 
     ENTER       - Applies filters and moves to the next video ("Constrast", "Crop" & "Mask")
 
-    SPACE       - Play/Pause video player ("Contrast")
+    SPACE       - Play/Pause video player ("Cap FPS", "Contrast")
 
 ## AI disclosure
 

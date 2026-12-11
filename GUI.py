@@ -9,6 +9,7 @@ import tkinter as tk
 import cv2
 
 # Python scripts
+from src.py.cap_fps import CapFPS
 from src.py.crop import ContourCropper
 from src.py.contrast import Contrast
 from src.py.mask import AddMask
@@ -49,6 +50,13 @@ class App(ttk.Window):
         with open(PAHT_STORAGE, "r") as file:
             self.storage = json.load(file)
 
+        self.page_metadata = {"Home":{"icon" : "house-door-fill", "func" : None},
+                                "Cap FPS":{"icon" : "camera-video-fill", "func" : CapFPS},
+                                "Contrast":{"icon" : "brightness-high-fill", "func" : Contrast},
+                                "Crop":{"icon" : "crop", "func" : ContourCropper},
+                                "Mask":{"icon" : "bounding-box", "func" : AddMask},
+                                "Letter Box":{"icon" : "mailbox2", "func" : LetterBox}}
+
         # Home page
         self.ffmpeg_exe_path = tk.StringVar()
         
@@ -62,16 +70,13 @@ class App(ttk.Window):
         self.result_queue = queue.Queue()
         self.script_running = False
 
-        # Cap FPS Parameters
-        self.target_frames = tk.StringVar(value="25")
-
         # Build the layout and initialise the program in the "Home" page
         self._build_layout()
         self.show_page("Home")
 
     ''' STANDARD WIDGETS PER PAGE '''
 
-    def __create_frame(self, page_name, row=0, canvas=False):
+    def __create_frame(self, page_name, row=0):
 
         page = ttk.Frame(self.page_area, padding=24)
         page.grid(row=row, column=0, sticky="nsew")
@@ -80,22 +85,17 @@ class App(ttk.Window):
         self.pages[page_name] = page
 
         ### Config page to accept canvas ###
-        if canvas:
-            page.grid_columnconfigure(2, weight=0)
-            page.grid_rowconfigure(2, weight=1)
+        page.grid_columnconfigure(2, weight=0)
+        page.grid_rowconfigure(2, weight=1)
 
         ### Create empty file_page for each page ###
         self.file_pages[page_name] = {"tool":None, "status":None}
 
         return page
 
-    def __add_title(self, frame, page_name, row=0):
+    def __update_title(self, page_name):
 
-        ttk.Label(
-            frame,
-            text=page_name,
-            font=("TkDefaultFont", 22, "bold"),
-        ).grid(row=row, column=0, columnspan=3, sticky="w", pady=(0, 18))
+        self.main_label.config(text=page_name)
 
     def __add_input(self, page, page_name, row=1, which=None):
 
@@ -115,15 +115,14 @@ class App(ttk.Window):
                     command=lambda: self.choose_input_directory(page_name, which=which),
                     ).grid(row=row, column=2, padx=(8, 0), pady=6)
 
-    def __add_filelist(self, page, page_name, row=2, columnspan=1, canva=True):
+    def __add_filelist(self, page, page_name, row=2):
 
-        if canva == True:
-            page.grid_columnconfigure(0, weight=1) 
-            page.grid_columnconfigure(1, weight=2)
-            page.grid_rowconfigure(0, weight=1)
+        page.grid_columnconfigure(0, weight=1) 
+        page.grid_columnconfigure(1, weight=2)
+        page.grid_rowconfigure(0, weight=1)
 
         file_frame, file_list = self._new_file_list(page)
-        file_frame.grid(row=row, column=0, columnspan=columnspan, sticky="nsew")
+        file_frame.grid(row=row, column=0, sticky="nsew")
 
         ### Add to file_pages ###
         self.file_pages[page_name]["file_list"] = file_list
@@ -151,17 +150,6 @@ class App(ttk.Window):
 
         return canva_frame
 
-    def __add_run(self, page, page_name, func, row=5):
-
-        ### Script status ###
-        status = ttk.Label(page, text="Ready")
-        status.grid(row=row, column=1, sticky="w", padx=10)
-        self.file_pages[page_name]["status"] = status
-
-        ### Run button ###
-        run_button = ttk.Button(page, text=f"Run {page_name}", bootstyle="success", command=func)
-        run_button.grid(row=row, column=0, sticky="w", pady=(16, 0))
-        self.run_buttons.append(run_button)
 
     ''' BUILD PAGES '''
 
@@ -175,17 +163,17 @@ class App(ttk.Window):
         top_bar.grid(row=0, column=0, sticky="ew")
         top_bar.grid_columnconfigure(0, weight=1)
 
-        ttk.Label(
+        self.main_label = ttk.Label(
             top_bar,
             text="Preprocess Recordings of Ethological Protocols",
-            font=("TkDefaultFont", 12, "bold"),
-        ).grid(row=0, column=0, sticky="w", padx=(4, 20))
+            font=("TkDefaultFont", 12, "bold"))
+        self.main_label.grid(row=0, column=0, sticky="w", padx=4)
 
         button_bar = ttk.Frame(top_bar)
         button_bar.grid(row=0, column=1, sticky="e")
 
         # Main page area
-        self.page_area = ttk.Frame(self, padding=20)
+        self.page_area = ttk.Frame(self)
         self.page_area.grid(row=1, column=0, sticky="nsew")
         self.page_area.grid_columnconfigure(0, weight=1)
         self.page_area.grid_rowconfigure(0, weight=1)
@@ -196,16 +184,8 @@ class App(ttk.Window):
 
         # Build Non-canva pages
         self._build_home_page()
-        self._build_cap_fps_page()
 
-        page_canvas = {"Home":{"icon" : "house-door-fill", "func" : None},
-                       "Cap FPS":{"icon" : "camera-video-fill", "func" : None},
-                       "Contrast":{"icon" : "brightness-high-fill", "func" : Contrast},
-                       "Crop":{"icon" : "crop", "func" : ContourCropper},
-                       "Mask":{"icon" : "bounding-box", "func" : AddMask},
-                       "Letter Box":{"icon" : "mailbox2", "func" : LetterBox}}
-
-        for name, values in page_canvas.items():
+        for name, values in self.page_metadata.items():
 
             # Button
             button = ttk.Button(
@@ -276,27 +256,9 @@ class App(ttk.Window):
         ttk.Label(page, text=f"Detected user's virtualenv || {sys.prefix}"
                 ).grid(row=5, column=0, columnspan=3, sticky="w", pady=(0, 10))
 
-    def _build_cap_fps_page(self):
-
-        page_name = "Cap FPS"
-        page = self.__create_frame(page_name)
-        self.__add_title(page, page_name)
-        self.__add_input(page, page_name, which="fps")
-        self.__add_filelist(page, page_name, canva=False, columnspan=3)
-        self.__add_output(page, page_name)
-
-        # Desired FPS 
-        ttk.Label(page, text="Desired frame count:"
-                  ).grid(row=5, column=0, sticky="w", padx=(0, 10), pady=6)
-        ttk.Entry(page, textvariable=self.target_frames, width=12
-                  ).grid(row=5, column=1, sticky="w", pady=6)
-
-        self.__add_run(page, page_name, self.run_cap_fps, row=6)
-
     def _build_canva_page(self, page_name, tool_func):
 
         page = self.__create_frame(page_name)
-        self.__add_title(page, page_name)
         self.__add_input(page, page_name)
         self.__add_filelist(page, page_name)
         self.__add_output(page, page_name)
@@ -306,6 +268,10 @@ class App(ttk.Window):
     def show_page(self, page_name):
 
         self.pages[page_name].tkraise()
+        if page_name != "Home":
+            self.__update_title(page_name)
+        else:
+            self.__update_title("Preprocess Recording of Ethological Protocols") 
 
         for name, button in self.nav_buttons.items():
             style = "primary" if name == page_name else "secondary outline"
@@ -542,62 +508,6 @@ class App(ttk.Window):
         if self.file_pages[page_name]["tool"] != None:
             self.load_external_python_scripts(page_name)
 
-    ''' RUN SCRIPTS '''
-
-    def _is_script_valid_to_run(self, input_dir, output_dir):
-
-        # Check if input as been set // and if it a is a dir
-        if not input_dir or not Path(input_dir).is_dir():
-            messagebox.showerror(
-                "Missing input",
-                "Choose a valid input folder.",
-                parent=self,
-            )
-            return 1
-
-        # Check for output directory 
-        if not output_dir:
-            messagebox.showerror(
-                "Missing output",
-                "Choose an output directory.",
-                parent=self,
-            )
-            return 1
-
-        # Check for FFMPEG
-        if self.storage["path_ffmpeg"] == "":
-            messagebox.showerror(
-                "Missing FFMPEG",
-                "Select FFMPEG exe file.",
-                parent=self,
-            )
-            return 1
-
-        return 0
-
-    def run_cap_fps(self):
-        ffmpeg_exe = self.storage["path_ffmpeg"]
-        page = self.file_pages["Cap FPS"]
-        input_dir = page["input_dir"].get().strip()
-        output_dir = page["output_dir"].get().strip()
-
-        if self._is_script_valid_to_run(input_dir, output_dir) == 1:
-            return
-
-        try:
-            frames = int(self.target_frames.get().strip())
-            if frames <= 0:
-                raise ValueError
-        except ValueError:
-            messagebox.showerror(
-                "Invalid frame count",
-                "Enter a positive whole number of frames.",
-                parent=self,
-            )
-            return
-
-        self.start_script(CAP_FPS_SCRIPT, [ffmpeg_exe, input_dir, str(frames), output_dir], page["status"])
-
     def load_external_python_scripts(self, page_name):
 
         input_dir = self.file_pages[page_name]["input_dir"].get().strip()
@@ -611,94 +521,6 @@ class App(ttk.Window):
             output_dir,
             self.storage["path_ffmpeg"],
         )
-
-    ''' General run scripts '''
-
-    def start_script(self, script_path, arguments, status_label):
-        if self.script_running:
-            return
-
-        # Run both bash and python scripts
-        if ".sh" in script_path:
-            command = ["sh", script_path, *arguments]
-        elif ".ps1" in script_path:
-            command = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script_path, *arguments]
-        elif ".py" in script_path:
-            command = ["python", script_path, *arguments]
-
-        # Change label in GUI for "Running"
-        self.script_running = True
-        self.active_status = status_label
-        status_label.configure(text="Running…", bootstyle="default")
-
-        # Disable the other tools whilst one process is running
-        for button in self.run_buttons:
-            button.configure(state="disabled")
-
-        self.terminal.configure(state="normal")
-        self.terminal.delete("1.0", "end")
-        self.terminal.configure(state="disabled")
-
-        # Thread to background process
-        threading.Thread(
-            target=self._run_command,
-            args=(command,),
-            daemon=True,
-        ).start()
-
-        # Check if process has not failed
-        self.after(100, self.check_script_result)
-
-    def _run_command(self, command):
-        try:
-            process = subprocess.Popen(
-                command,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.STDOUT,
-                text=True,
-                bufsize=1,
-            )
-            self.command_process = process
-
-            for line in process.stdout:
-                self.result_queue.put(("output", line))
-
-            return_code = process.wait()
-            self.result_queue.put(("done", return_code))
-
-        except Exception as error:
-            self.result_queue.put(("output", f"Error: {error}\n"))
-            self.result_queue.put(("done", None))
-
-    def check_script_result(self):
-        try:
-            while True:
-                event = self.result_queue.get_nowait()
-
-                if event[0] == "output":
-                    self.terminal.configure(state="normal")
-                    self.terminal.insert("end", event[1])
-                    self.terminal.see("end")
-                    self.terminal.configure(state="disabled")
-
-                elif event[0] == "done":
-                    return_code = event[1]
-                    self.script_running = False
-
-                    for button in self.run_buttons:
-                        button.configure(state="normal")
-
-                    if return_code == 0:
-                        self.active_status.configure(text="Completed", bootstyle="success")
-                    else:
-                        self.active_status.configure(text="Failed", bootstyle="danger")
-
-                    return
-
-        except queue.Empty:
-            pass
-
-        self.after(100, self.check_script_result)
 
 if __name__ == "__main__":
     app = App()

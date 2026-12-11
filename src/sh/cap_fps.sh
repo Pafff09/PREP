@@ -5,8 +5,8 @@ ffmpeg=$1
 
 ### ARGS ###
 INPUT=$2
-NEW_VIDEO_FPS=$3
-OUTPUT_DIR=$4
+OUTPUT_DIR=$3
+NEW_VIDEO_FPS=$4
 
 ### If no OUTPUT_DIR is provided, create a new one next to INPUT_DIR
 if [ -z "$OUTPUT_DIR" ]; then
