@@ -16,10 +16,16 @@ from src.py.widgets.video_player import VideoPlayer
 
 
 class CapFPS:
-    def __init__(self, parent, terminal):
+    def __init__(self, app, terminal):
 
-        self.parent = parent
+        self.app = app
+        self.parent = app.tool_frame
         self.terminal = terminal
+
+        # Reuse the preview and player created by the GUI.
+        self.player = app.player
+        self.ax = app.ax
+        self.canvas = app.figure_canvas
 
         self.result_queue = queue.Queue()
         self.script_running = False
@@ -37,8 +43,7 @@ class CapFPS:
         self.frame_inx = 0
 
         self.check_user_os()
-        self._build_canvas(parent)
-        self._build_controls(parent)
+        self._build_controls(self.parent)
 
     def check_user_os(self):
         platform = sys.platform
@@ -80,24 +85,6 @@ class CapFPS:
             return
 
         self.show_frame(0)
-
-    def _build_canvas(self, parent):
-
-        self.preview = ttk.Frame(parent)
-        self.preview.pack(side="left", fill="both", expand=True)
-
-        self.fig = Figure(figsize=(8, 5))
-        self.ax = self.fig.add_subplot(111)
-        self.ax.set_axis_off()
-        self.ax.text(0.5, 0.5, "Load input and output folders",
-                     ha="center", va="center", transform=self.ax.transAxes)
-
-        self.canvas = FigureCanvasTkAgg(self.fig, master=self.preview)
-        self.canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
-        self.canvas.mpl_connect("key_press_event", self.on_key_press)
-
-        self.player = VideoPlayer(self.preview, on_frame=self._display_video_frame)
-        self.player.pack(side="bottom", fill="x", padx=12, pady=(10, 10))
 
     def _build_controls(self, parent):
 

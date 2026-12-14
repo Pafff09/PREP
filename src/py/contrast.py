@@ -16,14 +16,12 @@ from src.py.widgets.video_player import VideoPlayer
 class Contrast:
     def __init__(self, parent, terminal):
 
-        # GUI parameters
-        self.parent = parent
+        self.app = parent
+        self.parent = parent.tool_frame
         self.terminal = terminal
 
-        # Queueing jobs 
-        self.contrast_queue = QueueJobs(self.parent, terminal)
+        self.contrast_queue = QueueJobs(parent, terminal)
 
-        # 
         self.input_dir = ""
         self.output_dir = ""
         self.ffmpeg_exe = ""
@@ -32,7 +30,10 @@ class Contrast:
         self.frame = None
         self.path = None
         self.frame_inx = 0
-        self.image_artist = None
+
+        self.player = parent.player
+        self.ax = parent.ax
+        self.canvas = parent.figure_canvas
 
         # Get users OS and adapt shell scripts accordingly
         self.user_operating_system = sys.platform
@@ -46,10 +47,7 @@ class Contrast:
             )
 
         # Sliders
-        self._build_sliders(parent)
-
-        # Canva
-        self._build_canvas(parent)  
+        self._build_sliders(self.parent)
 
     ### Check methods ###
 
@@ -69,26 +67,6 @@ class Contrast:
             return
 
         self.show_frame(0, redraw=False)
-
-    def _build_canvas(self, parent):
-
-        self.preview = ttk.Frame(parent)
-        self.preview.pack(side="left", fill="both", expand=True)
-
-        self.fig = Figure(figsize=(8, 5))
-        self.ax = self.fig.add_subplot(111)
-        self.ax.set_axis_off()
-        self.ax.text(
-            0.5, 0.5, "Load both input and output",
-            ha="center", va="center", transform=self.ax.transAxes,
-        )
-
-        self.canvas = FigureCanvasTkAgg(self.fig, master=self.preview)
-        self.canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
-        self.canvas.mpl_connect("key_press_event", self.on_key_press)
-
-        self.player = VideoPlayer(self.preview, on_frame=self._display_video_frame)
-        self.player.pack(side="bottom", fill="x", padx=12, pady=(10, 10))
 
     ### EQ methods ###
 
@@ -120,7 +98,7 @@ class Contrast:
         self.CONTRAST = 0.0
 
         controls = ttk.Frame(parent, padding=(8, 0))
-        controls.pack(side="right", fill="y")
+        controls.pack(fill="both", expand=True)
 
         ttk.Label(controls, text="Brightness").pack(pady=(8, 0))
         self.brightness_scale = ttk.Scale(controls, from_=0, to=255,

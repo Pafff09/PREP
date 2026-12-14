@@ -1,9 +1,11 @@
 # Libraries
-import subprocess, threading, queue, json, sys, os
+import subprocess, queue, json, sys, os
 from pathlib import Path
 
 # External libraries
+from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from tkinter import filedialog, messagebox
+from matplotlib.figure import Figure
 import ttkbootstrap as ttk
 import tkinter as tk
 import cv2
@@ -14,6 +16,9 @@ from src.py.crop import ContourCropper
 from src.py.contrast import Contrast
 from src.py.mask import AddMask
 from src.py.letter_box import LetterBox
+
+# Personal widgets
+from src.py.widgets.video_player import VideoPlayer
 
 ### General paths ###
 PAHT_STORAGE = os.path.join("storage", "paths.json")
@@ -50,6 +55,7 @@ class App(ttk.Window):
         with open(PAHT_STORAGE, "r") as file:
             self.storage = json.load(file)
 
+        # Page metadata
         self.page_metadata = {"Home":{"icon" : "house-door-fill", "func" : None},
                                 "Cap FPS":{"icon" : "camera-video-fill", "func" : CapFPS},
                                 "Contrast":{"icon" : "brightness-high-fill", "func" : Contrast},
@@ -63,12 +69,10 @@ class App(ttk.Window):
         # General parameters for repetitive pages
         self.pages = {}
         self.nav_buttons = {}
-        self.run_buttons = []
-        self.file_pages = {}
-
-        # Threads parameters
-        self.result_queue = queue.Queue()
-        self.script_running = False
+        self.built_pages = {}
+        self.canva = None
+        self.current_page = None
+        self.selected_tool = None
 
         # Build the layout and initialise the program in the "Home" page
         self._build_layout()
@@ -76,20 +80,16 @@ class App(ttk.Window):
 
     ''' STANDARD WIDGETS PER PAGE '''
 
-    def __create_frame(self, page_name, row=0):
+    def __create_frame(self, row=0):
 
         page = ttk.Frame(self.page_area, padding=24)
         page.grid(row=row, column=0, sticky="nsew")
         page.grid_columnconfigure(1, weight=1)
         page.grid_rowconfigure(2, weight=1)
-        self.pages[page_name] = page
 
         ### Config page to accept canvas ###
         page.grid_columnconfigure(2, weight=0)
         page.grid_rowconfigure(2, weight=1)
-
-        ### Create empty file_page for each page ###
-        self.file_pages[page_name] = {"tool":None, "status":None}
 
         return page
 
@@ -97,61 +97,105 @@ class App(ttk.Window):
 
         self.main_label.config(text=page_name)
 
-    def __add_input(self, page, page_name, row=1, which=None):
+    def __add_input(self, page, row=0, which=None):
 
         ### Variable ###
-        self.file_pages[page_name]["input_dir"] = tk.StringVar()
+        self.input_path = tk.StringVar()
 
         ### Left Label ###
-        ttk.Label(page, text="Input folder:"
-                  ).grid(row=row, column=0, sticky="w", padx=(0, 10), pady=6)
+        ttk.Label(page, text="Input folder:").grid(row=row, column=0, sticky="w", padx=(0, 10), pady=6)
 
         ### Entry box ###
-        ttk.Entry(page, textvariable=self.file_pages[page_name]["input_dir"]
-                  ).grid(row=row, column=1, sticky="ew", pady=6)
+        ttk.Entry(page, textvariable=self.input_path).grid(row=row, column=1, sticky="ew", pady=6)
 
         ### Chose folder Button ###
         ttk.Button(page, icon="folder", bootstyle="secondary",
-                    command=lambda: self.choose_input_directory(page_name, which=which),
+                    command=lambda: self.choose_input_directory(),
                     ).grid(row=row, column=2, padx=(8, 0), pady=6)
 
-    def __add_filelist(self, page, page_name, row=2):
+    def __add_filelist(self, page, row=1):
 
-        page.grid_columnconfigure(0, weight=1) 
+        page.grid_columnconfigure(0, weight=1)
         page.grid_columnconfigure(1, weight=2)
-        page.grid_rowconfigure(0, weight=1)
+        page.grid_rowconfigure(row, weight=1)
 
-        file_frame, file_list = self._new_file_list(page)
-        file_frame.grid(row=row, column=0, sticky="nsew")
+        lists_frame = ttk.Frame(page)
+        lists_frame.grid(row=row, column=0, sticky="nsew", padx=(0, 12))
+        lists_frame.grid_columnconfigure(0, weight=1)
+        lists_frame.grid_rowconfigure(0, weight=1)
+        lists_frame.grid_rowconfigure(2, weight=1)
 
-        ### Add to file_pages ###
-        self.file_pages[page_name]["file_list"] = file_list
+        ### Input ###
+        input_frame, input_list = self._new_file_list(lists_frame)
+        input_frame.grid(row=0, column=0, sticky="nsew")
+        input_list.heading("filename", text="Input files")
+        self.file_list = input_list
 
-    def __add_output(self, page, page_name, row=3):
+        ### Transfer button - to implement ###
+        transfer_button = ttk.Button(
+            lists_frame,
+            text="Switch",
+            icon="arrow-up",
+            bootstyle="primary",
+            command=lambda: self.transfer_selected_file(),
+        )
+        #transfer_button.grid(row=1, column=0, pady=8)
+
+        ### Output ###
+        output_frame, output_list = self._new_file_list(lists_frame)
+        output_frame.grid(row=2, column=0, sticky="nsew")
+        output_list.heading("filename", text="Output files")
+        self.output_file_list = output_list
+
+    def __add_output(self, page, row=3):
 
         ### Variable ###
-        self.file_pages[page_name]["output_dir"] = tk.StringVar()
+        self.output_path = tk.StringVar()
 
         ttk.Label(page, text="Output directory:"
                   ).grid(row=row, column=0, sticky="w", padx=(0, 10), pady=6)
         
-        ttk.Entry(page, textvariable=self.file_pages[page_name]["output_dir"]
+        ttk.Entry(page, textvariable=self.output_path
                   ).grid(row=row, column=1, sticky="ew", pady=6)
         
         ttk.Button(page, icon="folder", bootstyle="secondary",
-                   command=lambda: self.choose_output_directory(page_name)
+                   command=lambda: self.choose_output_directory()
                    ).grid(row=row, column=2, padx=(8, 0), pady=6)
 
-    def __add_canvas(self, page, row=2):
+    def __add_video_editor(self, page, row=1):
 
-        canva_frame = ttk.Frame(page)
+        editor_frame = ttk.Frame(page)
+        editor_frame.grid(row=row, column=1, columnspan=2, sticky="nsew")
 
-        canva_frame.grid(row=row, column=1, columnspan=2, sticky="nsew", pady=(12, 16))
+        editor_frame.grid_rowconfigure(0, weight=1)
+        editor_frame.grid_columnconfigure(0, weight=1)
+        editor_frame.grid_columnconfigure(1, weight=0)
 
-        return canva_frame
+        self.preview_frame = ttk.Frame(editor_frame)
+        self.preview_frame.grid(row=0, column=0, sticky="nsew")
 
+        self.tool_frame = ttk.Frame(editor_frame, padding=(12, 0))
+        self.tool_frame.grid(row=0, column=1, sticky="ns")
 
-    ''' BUILD PAGES '''
+        self.fig = Figure(figsize=(7, 5))
+        self.ax = self.fig.add_subplot(111)
+        self.ax.set_axis_off()
+
+        self.image_artist = self.ax.imshow([[0]], cmap="gray", vmin=0, vmax=255)
+        self.image_artist.set_visible(False)
+
+        self.figure_canvas = FigureCanvasTkAgg(self.fig, master=self.preview_frame)
+        self.figure_canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
+
+        self.player = VideoPlayer(self.preview_frame, on_frame=self._display_video_frame)
+        self.player.pack(side="bottom", fill="x", padx=12, pady=(10, 10))
+
+    ''' BUILD/DRAW/CLEAR PAGES '''
+
+    def _clear_frame(self, parent):
+        for widget in parent.winfo_children():
+            if widget is not self.terminal_frame:
+                widget.destroy()
 
     def _build_layout(self):
 
@@ -182,8 +226,9 @@ class App(ttk.Window):
         self.terminal_frame, self.terminal = self._new_terminal(self.page_area)
         self.terminal_frame.grid(row=1, column=0, columnspan=3, sticky="nsew", pady=(12, 16))
 
-        # Build Non-canva pages
+        # Build
         self._build_home_page()
+        self._build_canva_page()
 
         for name, values in self.page_metadata.items():
 
@@ -197,10 +242,6 @@ class App(ttk.Window):
             )
             button.pack(side="left", padx=4)
             self.nav_buttons[name] = button
-
-            # Build page
-            if values["func"]:
-                self._build_canva_page(name, values["func"])
             
     def _build_home_page(self):
 
@@ -208,7 +249,6 @@ class App(ttk.Window):
         page = ttk.Frame(self.page_area, padding=24)
         page.grid(row=0, column=0, sticky="nsew")
         page.grid_columnconfigure(1, weight=1)
-        self.pages["Home"] = page
 
         ttk.Label(page, text="Setting up PREP", font=("TkDefaultFont", 16, "bold"), wraplength=700
                   ).grid(row=0, column=0, columnspan=3, sticky="w", pady=(0, 18))
@@ -245,8 +285,6 @@ class App(ttk.Window):
             self.dependencies_label.config(icon="exclamation-triangle", bootstyle="warning")
         else:
             self.dependencies_label.config(icon="check", bootstyle="success")
-        
-        self.pages["Home"] = page
 
         ### user configs (os, env) ###
         ttk.Label(page, text="User's configs", font=("TkDefaultFont", 14, "bold"),
@@ -255,27 +293,61 @@ class App(ttk.Window):
                   ).grid(row=4, column=0, columnspan=3, sticky="w", pady=(0, 10))
         ttk.Label(page, text=f"Detected user's virtualenv || {sys.prefix}"
                 ).grid(row=5, column=0, columnspan=3, sticky="w", pady=(0, 10))
+        
+        self.pages["Home"] = page
 
-    def _build_canva_page(self, page_name, tool_func):
+    def _build_canva_page(self):
 
-        page = self.__create_frame(page_name)
-        self.__add_input(page, page_name)
-        self.__add_filelist(page, page_name)
-        self.__add_output(page, page_name)
-        canva = self.__add_canvas(page)
-        self.file_pages[page_name]["tool"] = tool_func(canva, self.terminal)
+        page = self.__create_frame()
+        self.__add_input(page)
+        self.__add_filelist(page)
+        self.__add_output(page)
+        self.__add_video_editor(page)
+
+        self.pages["Canva"] = page
+
+    def _load_tool(self, page_name):
+        self.selected_tool = self.page_metadata[page_name]["func"](self, self.terminal)
 
     def show_page(self, page_name):
 
-        self.pages[page_name].tkraise()
-        if page_name != "Home":
+        # If we go from Home to any other page, draw the canva layout
+        if self.current_page == "Home" and page_name != "Home":
             self.__update_title(page_name)
-        else:
-            self.__update_title("Preprocess Recording of Ethological Protocols") 
+            self.pages["Canva"].tkraise()
+            self._clear_frame(self.tool_frame)
+            self._load_tool(page_name)
 
+        # If we go to "Home" page, draw the HOME layout 
+        elif page_name == "Home":
+            self.__update_title("Preprocess Recording of Ethological Protocols")
+            self.pages["Home"].tkraise()
+
+        # Else, update the canva and tool
+        else:
+            self.__update_title(page_name)
+            self._clear_frame(self.tool_frame)
+            self._load_tool(page_name)
+
+        # Modify buttons
         for name, button in self.nav_buttons.items():
             style = "primary" if name == page_name else "secondary outline"
             button.configure(bootstyle=style)
+
+        self.current_page = page_name
+
+    ''' Video Player methods '''
+    def _display_video_frame(self, frame, frame_index):
+        if self.selected_tool and hasattr(self.selected_tool, "_display_video_frame"):
+            self.selected_tool._display_video_frame(frame, frame_index)
+            return
+
+        self.image_artist.set_data(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+        self.image_artist.set_visible(True)
+        self.placeholder.set_visible(False)
+        self.ax.set_title(f"Frame {frame_index}")
+        self.ax.set_axis_off()
+        self.figure_canvas.draw_idle()
 
     ''' TREEVIEWER/TERMINAL METHODS '''
 
@@ -290,7 +362,7 @@ class App(ttk.Window):
 
         scrollbar = ttk.Scrollbar(frame, orient="vertical", command=terminal.yview)
         terminal.insert("end", f"{os.getcwd()} >")
-        terminal.configure(yscrollcommand=scrollbar.set, state="disable")
+        terminal.configure(yscrollcommand=scrollbar.set, state="disabled")
 
         terminal.grid(row=0, column=0, sticky="nsew")
         scrollbar.grid(row=0, column=1, sticky="ns")
@@ -391,6 +463,10 @@ class App(ttk.Window):
 
         return len(files)
 
+    ''' Make the previous output file the new input for faster pipelines '''
+    def transfer_selected_file(self, page_name):
+        pass
+
     ''' SETUP METHODS '''
 
     def test_ffmpeg_path(self, path):
@@ -474,49 +550,50 @@ class App(ttk.Window):
 
     ''' INPUT DIRECTORY  '''
 
-    def choose_input_directory(self, page_name, which=None):
+    def choose_input_directory(self):
 
         folder = filedialog.askdirectory(
-            title=f"Select {page_name} input folder"
+            title=f"Select {self.current_page} input folder"
         )
 
         if not folder:
             return
 
-        self.file_pages[page_name]["input_dir"].set(folder)
+        self.input_path.set(folder)
 
-        count = self._populate_file_list(self.file_pages[page_name]["file_list"], folder, which=which)
+        count = self._populate_file_list(self.file_list, folder)
 
-        if count is not None and self.file_pages[page_name]["status"] != None:
-            self.file_pages[page_name]["status"].configure(text=f"{count} file(s) found")
-
-        if not self.file_pages[page_name]["tool"]:
-            self.load_external_python_scripts(page_name)
+        self.load_external_python_scripts(self.current_page)
 
     ''' OUTPUT DIRECTORY '''
 
-    def choose_output_directory(self, page_name):
+    def choose_output_directory(self):
 
         folder = filedialog.askdirectory(
-            title=f"Select {page_name} output directory",
+            title=f"Select {self.current_page} output directory",
             mustexist=False,
         )
 
-        if folder:
-            self.file_pages[page_name]["output_dir"].set(folder)
+        if not folder:
+            return
 
-        if self.file_pages[page_name]["tool"] != None:
-            self.load_external_python_scripts(page_name)
+        self.output_path.set(folder)
+
+        self._populate_file_list(self.output_file_list, folder)
+
+        self.load_external_python_scripts(self.current_page)
+
+    ''' LOAD THE EXTERNAL TOOLS '''
 
     def load_external_python_scripts(self, page_name):
 
-        input_dir = self.file_pages[page_name]["input_dir"].get().strip()
-        output_dir = self.file_pages[page_name]["output_dir"].get().strip()
+        input_dir = self.input_path.get().strip()
+        output_dir = self.output_path.get().strip()
         
         if not input_dir or not Path(input_dir).is_dir() or not output_dir or self.storage["path_ffmpeg"] == "":
             return
 
-        self.file_pages[page_name]["tool"].load_folder(
+        self.selected_tool.load_folder(
             input_dir,
             output_dir,
             self.storage["path_ffmpeg"],

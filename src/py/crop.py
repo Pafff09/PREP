@@ -13,13 +13,16 @@ from src.py.queue_commands import QueueJobs
 from src.py.widgets.video_player import VideoPlayer
 
 class ContourCropper:
-    def __init__(self, parent, terminal):
+    def __init__(self, app, terminal):
         
-        self.parent = parent
+        self.app = app
         self.terminal = terminal
 
-        # Queueing jobs 
-        self.contrast_queue = QueueJobs(self.parent, terminal)
+        self.player = app.player
+        self.ax = app.ax
+        self.canvas = app.figure_canvas
+
+        self.contrast_queue = QueueJobs(self.app, self.terminal)
 
         self.input_dir = ""
         self.output_dir = ""
@@ -67,33 +70,19 @@ class ContourCropper:
         self.contour_textboxes = {}
         self.textbox_axes = {}
 
-        # Adapt grid to fit sliders
-        parent.grid_rowconfigure(0, weight=1)
-        parent.grid_columnconfigure(0, weight=1)
+        self.controls_frame = ttk.Frame(self.app.tool_frame, padding=8)
+        self.controls_frame.pack(fill="both", expand=True)
+        self._build_crop_widgets(self.controls_frame)
 
-        self._build_canva(parent)
-        self._build_crop_widgets(parent)
-
-    def _build_canva(self, parent):
-
-        self.preview = ttk.Frame(parent)
-        self.preview.grid(row=0, column=0, sticky="nsew")
-
-        self.fig = Figure(figsize=(8, 5))
-        self.ax = self.fig.add_subplot(111)
-        self.fig.subplots_adjust(left=0.02, right=0.98, top=0.95, bottom=0.05)
+        # The shared axes are reused, not replaced with a new Figure.
+        self.ax.clear()
         self.ax.set_axis_off()
         self.placeholder = self.ax.text(
             0.5, 0.5, "Load both input and output",
             ha="center", va="center",
             transform=self.ax.transAxes,
         )
-
-        self.canvas = FigureCanvasTkAgg(self.fig, master=self.preview)
-        self.canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
-
-        self.player = VideoPlayer(self.preview, on_frame=self._display_video_frame)
-        self.player.pack(side="bottom", fill="x", padx=12, pady=(10, 10))
+        self.canvas.draw_idle()
 
         self.canvas.mpl_connect("button_press_event", self.on_mouse_click)
         self.canvas.mpl_connect("button_press_event", self.on_manual_box_press)
@@ -102,10 +91,6 @@ class ContourCropper:
         self.canvas.mpl_connect("key_press_event", self.on_key_press)
 
     def _build_crop_widgets(self, parent):
-
-        ### Controls Frame ###
-        self.controls_frame = ttk.Frame(parent, padding=(64, 16))
-        self.controls_frame.grid(row=0, column=1, sticky="ns")
 
         ### Sliders ###
         self.slider_frame = ttk.Frame(self.controls_frame, padding=(8, 8, 8, 12))
@@ -335,6 +320,10 @@ class ContourCropper:
     ### General ###
 
     def show_frame(self, index):
+
+        if not 0 <= index < len(self.files):
+            return
+
         self.index = index
         self.path = os.path.join(self.input_dir, self.files[index])
 
@@ -465,8 +454,13 @@ class ContourCropper:
                 self.LINE_WIDTH,
             )
 
+        height, width = display_frame.shape[:2]
+        rgb_frame = cv2.cvtColor(display_frame, cv2.COLOR_BGR2RGB)
+
         self.ax.clear()
-        self.ax.imshow(cv2.cvtColor(display_frame, cv2.COLOR_BGR2RGB))
+        self.ax.imshow(rgb_frame, extent=(0, width, height, 0))
+        self.ax.set_xlim(0, width)
+        self.ax.set_ylim(height, 0)
 
         if self.drawing_manual_box:
             self.ax.set_title("Manual mode: drag to create a bounding box")

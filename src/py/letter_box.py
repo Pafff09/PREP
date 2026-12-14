@@ -13,19 +13,19 @@ from src.py.widgets.video_player import VideoPlayer
 class LetterBox:
     def __init__(self, parent, terminal):
 
+        self.app = parent
         self.parent = parent
         self.terminal = terminal
 
-        ### Adapt grid for CANVA and CONTROLS ###
-        parent.grid_rowconfigure(0, weight=1)
-        parent.grid_columnconfigure(0, weight=1)
+        self.player = parent.player
+        self.ax = parent.ax
+        self.canvas = parent.figure_canvas
 
-        ### Leterbox Controls ###
         self.letterbox_width = tk.StringVar(value="672")
         self.letterbox_height = tk.StringVar(value="672")
-        self._build_controls(parent)
 
-        ### Initial parameters ###
+        self._build_controls(parent.tool_frame)
+
         self.input_dir = ""
         self.output_dir = ""
         self.ffmpeg_exe = ""
@@ -35,9 +35,9 @@ class LetterBox:
         self.frame = None
         self.path = None
 
-        # For threading
         self.result_queue = queue.Queue()
         self.script_running = False
+        self.command_process = None
 
         # Get OS
         self.user_operating_system = sys.platform
@@ -49,31 +49,10 @@ class LetterBox:
         else:
             raise OSError(f"Unsupported operating system: {self.user_operating_system}")
 
-        self._build_canvas(parent)
-
         # Handle key presses
         self.canvas.mpl_connect("key_press_event", self.on_key_press)
 
     ''' Build methods '''
-
-    def _build_canvas(self, parent):
-
-        self.preview = ttk.Frame(parent)
-        self.preview.grid(row=0, column=0, sticky="nsew")
-
-        ### Create and set-up the figure ###
-        self.fig = Figure(figsize=(7, 5))
-        self.ax = self.fig.add_subplot(111)
-        self.ax.set_axis_off()
-        self.ax.text(0.5, 0.5, "Load both input and output",
-                    ha="center", va="center", transform=self.ax.transAxes)
-
-        # Add canvas
-        self.canvas = FigureCanvasTkAgg(self.fig, master=self.preview)
-        self.canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
-
-        self.player = VideoPlayer(self.preview, on_frame=self._display_video_frame)
-        self.player.pack(side="bottom", fill="x", padx=12, pady=(10, 10))
 
     def _build_controls(self, parent):
 
@@ -158,32 +137,17 @@ class LetterBox:
     ''' Canva methods '''
 
     def show_frame(self, index):
+        if not self.files or not 0 <= index < len(self.files):
+            return
 
         self.index = index
+        self.frame_inx = 0
         self.path = os.path.join(self.input_dir, self.files[index])
-
-        capture = cv2.VideoCapture(self.path)
-        capture.set(cv2.CAP_PROP_POS_FRAMES, self.frame_inx)
-        success, frame = capture.read()
-        capture.release()
-
-        # If file cannot be read, make canva reflect it
-        if not success or frame is None:
-            self.ax.clear()
-            self.ax.text(0.5, 0.5, f"Could not read a frame from:\n{self.files[index]}",
-                        ha="center", va="center", transform=self.ax.transAxes)
-            self.ax.set_axis_off()
-            self.canvas.draw_idle()
-            return
 
         try:
             self.player.load(self.path)
         except (OSError, cv2.error) as exc:
             self.show_message(f"Could not load file:\n{exc}")
-            return
-
-        self.frame = frame
-        self.redraw()
 
     def _calculate_letterbox(self, frame):
 
@@ -265,7 +229,7 @@ class LetterBox:
         self.terminal.delete("1.0", "end")
         self.terminal.configure(state="disabled")
 
-        self.run_button.configure(state="disable")
+        self.run_button.configure(state="disabled")
 
         # Thread to background process
         threading.Thread(
