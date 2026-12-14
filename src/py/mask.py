@@ -10,6 +10,7 @@ from matplotlib.widgets import RectangleSelector
 
 from src.py.queue_commands import QueueJobs
 from src.py.widgets.color_wheel import ColorWheel
+from src.py.widgets.video_player import VideoPlayer
 
 class AddMask:
     def __init__(self, parent, terminal):
@@ -27,6 +28,7 @@ class AddMask:
 
         ### Mask Frame ###
         self._build_mask_frame()
+        self._build_canva(parent)
 
         ### Color Wheel ###
         self.color_frame = ttk.Labelframe(self.controls_frame, text="Mask color", padding=8)
@@ -55,26 +57,11 @@ class AddMask:
         else:
             raise OSError(f"Unsupported operating system: {self.user_operating_system}")
 
-        ### Create and set-up the figure ###
-        self.fig = Figure(figsize=(7, 5))
-        self.ax = self.fig.add_subplot(111)
-        self.ax.set_axis_off()
-        self.ax.text(0.5, 0.5, "Load both input and output",
-                    ha="center", va="center", transform=self.ax.transAxes)
-
-        # Add canvas
-        self.canvas = FigureCanvasTkAgg(self.fig, master=parent)
-        self.canvas.get_tk_widget().grid(row=0, column=0, sticky="nsew")
-
         # Add masks // Initialise with 1 mask
         self.list_masks = {}
         self.default_color_mask = "#7a7a7a"
         self.active_mask_id = None
         self._add_mask()
-
-        # Handle key presses & clicks
-        self.canvas.mpl_connect("key_press_event", self.on_key_press)
-        self.canvas.mpl_connect("button_press_event", self._on_canvas_click)
 
     ''' Controls methods '''
     def _build_mask_frame(self):
@@ -90,6 +77,35 @@ class AddMask:
 
         ttk.Button(self.masks_frame, text="Delete", command=self._delete_selected_mask
                     ).grid(row=2, column=1, sticky="ew", padx=(4, 0), pady=(6, 0))
+
+    def _build_canva(self, parent):
+
+        self.preview = ttk.Frame(parent)
+        self.preview.grid(row=0, column=0, sticky="nsew")
+
+        ### Create and set-up the figure ###
+        self.fig = Figure(figsize=(7, 5))
+        self.ax = self.fig.add_subplot(111)
+        self.placeholder = self.ax.text(
+            0.5, 0.5, "Load both input and output",
+            ha="center", va="center",
+            transform=self.ax.transAxes,
+        )
+        self.ax.set_axis_off()
+
+        self.image_artist = self.ax.imshow([[0]], cmap="gray", vmin=0, vmax=255)
+        self.image_artist.set_visible(False)
+
+        # Add canvas
+        self.canvas = FigureCanvasTkAgg(self.fig, master=self.preview)
+        self.canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
+
+        # Handle key presses & clicks
+        self.canvas.mpl_connect("key_press_event", self.on_key_press)
+        self.canvas.mpl_connect("button_press_event", self._on_canvas_click)
+
+        self.player = VideoPlayer(self.preview, on_frame=self._display_video_frame)
+        self.player.pack(side="bottom", fill="x", padx=12, pady=(10, 10))
 
     def load_folder(self, input_dir, output_dir, ffmpeg_exe):
 
@@ -117,6 +133,11 @@ class AddMask:
 
         return self.show_frame(self.index)
 
+    def _display_video_frame(self, frame, frame_index):
+        self.frame = frame
+        self.frame_inx = frame_index
+        self.redraw()
+
     ''' Canva methods '''
 
     def show_frame(self, index):
@@ -124,35 +145,22 @@ class AddMask:
         self.index = index
         self.path = os.path.join(self.input_dir, self.files[index])
 
-        capture = cv2.VideoCapture(self.path)
-        capture.set(cv2.CAP_PROP_POS_FRAMES, self.frame_inx)
-        success, frame = capture.read()
-        capture.release()
-
-        if not success or frame is None:
-            self.ax.clear()
-            self.ax.text(0.5, 0.5, f"Could not read a frame from:\n{self.files[index]}",
-                        ha="center", va="center", transform=self.ax.transAxes)
-            self.ax.set_axis_off()
-            self.canvas.draw_idle()
-            return
-
-        self.frame = frame
-        self.redraw()
+        self.player.load(self.path)
+        if self.frame_inx:
+            self.player.seek(self.frame_inx)
 
     def redraw(self):
-        self.ax.clear()
+        if self.frame is None:
+            return
 
-        if self.frame is not None:
-            display_frame = cv2.cvtColor(self.frame, cv2.COLOR_BGR2RGB)
-            self.ax.imshow(display_frame)
+        self.placeholder.set_visible(False)
 
-        self.ax.set_title(
-            f"{self.files[self.index]} — frame {self.frame_inx}"
-        )
-        self.ax.set_axis_off()
+        display_frame = cv2.cvtColor(self.frame, cv2.COLOR_BGR2RGB)
+        self.image_artist.set_data(display_frame)
+        self.image_artist.set_visible(True)
+        self.ax.set_title(f"{self.files[self.index]} — frame {self.frame_inx}")
         self.canvas.draw_idle()
-
+        
     ''' Mask current video based on masks and color '''
 
     def mask_current_video(self):

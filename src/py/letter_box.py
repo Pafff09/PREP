@@ -8,6 +8,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.figure import Figure
 
 from src.py.widgets.color_wheel import ColorWheel
+from src.py.widgets.video_player import VideoPlayer
 
 class LetterBox:
     def __init__(self, parent, terminal):
@@ -57,6 +58,9 @@ class LetterBox:
 
     def _build_canvas(self, parent):
 
+        self.preview = ttk.Frame(parent)
+        self.preview.grid(row=0, column=0, sticky="nsew")
+
         ### Create and set-up the figure ###
         self.fig = Figure(figsize=(7, 5))
         self.ax = self.fig.add_subplot(111)
@@ -65,8 +69,11 @@ class LetterBox:
                     ha="center", va="center", transform=self.ax.transAxes)
 
         # Add canvas
-        self.canvas = FigureCanvasTkAgg(self.fig, master=parent)
-        self.canvas.get_tk_widget().grid(row=0, column=0, sticky="nsew")
+        self.canvas = FigureCanvasTkAgg(self.fig, master=self.preview)
+        self.canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
+
+        self.player = VideoPlayer(self.preview, on_frame=self._display_video_frame)
+        self.player.pack(side="bottom", fill="x", padx=12, pady=(10, 10))
 
     def _build_controls(self, parent):
 
@@ -113,6 +120,11 @@ class LetterBox:
         self.run_button = ttk.Button(self.run_frame, text="Run Letterbox",
                                  bootstyle="success", command=self.start_script)
         self.run_button.grid(row=0, column=0, sticky="w")
+
+    def _display_video_frame(self, frame, frame_index):
+        self.frame = frame
+        self.frame_inx = frame_index
+        self.redraw()
 
     ''' Load methods '''
 
@@ -162,6 +174,12 @@ class LetterBox:
                         ha="center", va="center", transform=self.ax.transAxes)
             self.ax.set_axis_off()
             self.canvas.draw_idle()
+            return
+
+        try:
+            self.player.load(self.path)
+        except (OSError, cv2.error) as exc:
+            self.show_message(f"Could not load file:\n{exc}")
             return
 
         self.frame = frame

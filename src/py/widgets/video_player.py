@@ -2,7 +2,6 @@ import tkinter as tk
 import ttkbootstrap as ttk
 import cv2
 
-
 class VideoPlayer(ttk.Frame):
 
     def __init__(self, parent, on_frame):

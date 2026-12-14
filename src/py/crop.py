@@ -10,6 +10,7 @@ from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
 from matplotlib.patches import Rectangle
 
 from src.py.queue_commands import QueueJobs
+from src.py.widgets.video_player import VideoPlayer
 
 class ContourCropper:
     def __init__(self, parent, terminal):
@@ -70,18 +71,29 @@ class ContourCropper:
         parent.grid_rowconfigure(0, weight=1)
         parent.grid_columnconfigure(0, weight=1)
 
-        self.controls_frame = ttk.Frame(parent, padding=(64, 16))
-        self.controls_frame.grid(row=0, column=1, sticky="ns")
+        self._build_canva(parent)
+        self._build_crop_widgets(parent)
+
+    def _build_canva(self, parent):
+
+        self.preview = ttk.Frame(parent)
+        self.preview.grid(row=0, column=0, sticky="nsew")
 
         self.fig = Figure(figsize=(8, 5))
         self.ax = self.fig.add_subplot(111)
         self.fig.subplots_adjust(left=0.02, right=0.98, top=0.95, bottom=0.05)
         self.ax.set_axis_off()
-        self.ax.text(0.5, 0.5, "Load both input and output",
-                    ha="center", va="center", transform=self.ax.transAxes)
+        self.placeholder = self.ax.text(
+            0.5, 0.5, "Load both input and output",
+            ha="center", va="center",
+            transform=self.ax.transAxes,
+        )
 
-        self.canvas = FigureCanvasTkAgg(self.fig, master=parent)
-        self.canvas.get_tk_widget().grid(row=0, column=0, sticky="nsew")
+        self.canvas = FigureCanvasTkAgg(self.fig, master=self.preview)
+        self.canvas.get_tk_widget().pack(side="top", fill="both", expand=True)
+
+        self.player = VideoPlayer(self.preview, on_frame=self._display_video_frame)
+        self.player.pack(side="bottom", fill="x", padx=12, pady=(10, 10))
 
         self.canvas.mpl_connect("button_press_event", self.on_mouse_click)
         self.canvas.mpl_connect("button_press_event", self.on_manual_box_press)
@@ -89,10 +101,11 @@ class ContourCropper:
         self.canvas.mpl_connect("button_release_event", self.on_manual_box_release)
         self.canvas.mpl_connect("key_press_event", self.on_key_press)
 
-        self._build_crop_widgets()
-        
+    def _build_crop_widgets(self, parent):
 
-    def _build_crop_widgets(self):
+        ### Controls Frame ###
+        self.controls_frame = ttk.Frame(parent, padding=(64, 16))
+        self.controls_frame.grid(row=0, column=1, sticky="ns")
 
         ### Sliders ###
         self.slider_frame = ttk.Frame(self.controls_frame, padding=(8, 8, 8, 12))
@@ -167,7 +180,16 @@ class ContourCropper:
         self.frame_inx = 0
         self.show_frame(self.index)
 
-### Manual mode ###
+    def _display_video_frame(self, frame, frame_index):
+
+        self.frame = frame
+        self.frame_inx = frame_index
+
+        self.gray_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        self.blurred_frame = cv2.medianBlur(self.gray_frame, 5)
+        self.contours = self.find_contours()
+
+        self.redraw()
 
     def start_manual_box(self):
         self.drawing_manual_box = True
@@ -242,7 +264,6 @@ class ContourCropper:
             self.redraw()
 
     ### Contours ###
-
     def find_contours(self):
         edges = cv2.Canny(
             self.blurred_frame,
@@ -317,21 +338,9 @@ class ContourCropper:
         self.index = index
         self.path = os.path.join(self.input_dir, self.files[index])
 
-        capture = cv2.VideoCapture(self.path)
-        capture.set(cv2.CAP_PROP_POS_FRAMES, self.frame_inx)
-        success, frame = capture.read()
-        capture.release()
-
-        if not success or frame is None:
-            raise RuntimeError(f"Could not read a frame from {self.path!r}")
-
+        # Clear state for the new file before load() triggers the frame callback.
         for contour_index in list(self.contour_textboxes):
             self.remove_contour_textbox(contour_index)
-
-        self.frame = frame
-        self.gray_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-        self.blurred_frame = cv2.medianBlur(self.gray_frame, 5)
-        self.contours = self.find_contours()
 
         self.selected.clear()
         self.selected_coordinates.clear()
@@ -344,7 +353,8 @@ class ContourCropper:
             self.manual_preview.remove()
             self.manual_preview = None
 
-        self.redraw()
+        self.frame_inx = 0
+        self.player.load(self.path)
 
     def get_crop_coordinates(self):
         height, width = self.frame.shape[:2]
@@ -485,7 +495,7 @@ class ContourCropper:
         return min(distances, key=distances.get)
 
     def on_mouse_click(self, event):
-        if self.drawing_manual_box:
+        if self.drawing_manual_box and event.button == 1:
             return
         if event.inaxes != self.ax or event.xdata is None or event.ydata is None:
             return
