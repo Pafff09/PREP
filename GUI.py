@@ -46,6 +46,9 @@ class App(ttk.Window):
     def __init__(self):
         super().__init__(themename="darkly", iconphoto="assets/logo.png")
 
+        # Theme parameters
+        self.background_color = "#CECECE"
+
         # Window parameters
         self.title("PREP")
         self.geometry("1600x900")
@@ -139,7 +142,7 @@ class App(ttk.Window):
             bootstyle="primary",
             command=lambda: self.transfer_selected_file(),
         )
-        #transfer_button.grid(row=1, column=0, pady=8)
+        transfer_button.grid(row=1, column=0, pady=8)
 
         ### Output ###
         output_frame, output_list = self._new_file_list(lists_frame)
@@ -180,6 +183,7 @@ class App(ttk.Window):
         self.fig = Figure(figsize=(7, 5))
         self.ax = self.fig.add_subplot(111)
         self.ax.set_axis_off()
+        self.fig.set_facecolor(self.background_color)
 
         self.image_artist = self.ax.imshow([[0]], cmap="gray", vmin=0, vmax=255)
         self.image_artist.set_visible(False)
@@ -337,6 +341,7 @@ class App(ttk.Window):
         self.current_page = page_name
 
     ''' Video Player methods '''
+
     def _display_video_frame(self, frame, frame_index):
         if self.selected_tool and hasattr(self.selected_tool, "_display_video_frame"):
             self.selected_tool._display_video_frame(frame, frame_index)
@@ -414,6 +419,10 @@ class App(ttk.Window):
         # Delete previous tree
         tree.delete(*tree.get_children())
 
+        # If no folder is passed, clean the tree
+        if folder == None:
+            return
+
         # Estalish baseline columns, headings and col widths
         columns = ["name", "extension", "size"]
         headings = {
@@ -464,8 +473,21 @@ class App(ttk.Window):
         return len(files)
 
     ''' Make the previous output file the new input for faster pipelines '''
-    def transfer_selected_file(self, page_name):
-        pass
+    def transfer_selected_file(self):
+
+        # Switch paths
+        output = self.output_path.get().strip()
+        if output == "":
+            return
+        
+        self.input_path.set(output)
+
+        # Clean output path
+        self.output_path.set("")
+
+        # Update file lists
+        count = self._populate_file_list(self.file_list, output)
+        count = self._populate_file_list(self.output_file_list, None)
 
     ''' SETUP METHODS '''
 

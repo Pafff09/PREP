@@ -100,15 +100,15 @@ class Contrast:
         controls = ttk.Frame(parent, padding=(8, 0))
         controls.pack(fill="both", expand=True)
 
-        ttk.Label(controls, text="Brightness").pack(pady=(8, 0))
+        ttk.Label(controls, text="Brightness").grid(row=0, column=0, padx=6)
         self.brightness_scale = ttk.Scale(controls, from_=0, to=255,
                                             orient="vertical", variable=self.brightness_var,
             command=self.update_sliders,
             length=220,
         )
-        self.brightness_scale.pack(fill="y", expand=True, padx=12)
+        self.brightness_scale.grid(row=1, column=0, padx=6)
 
-        ttk.Label(controls, text="Contrast").pack(pady=(8, 0))
+        ttk.Label(controls, text="Contrast").grid(row=0, column=1, padx=6)
         self.contrast_scale = ttk.Scale(
             controls,
             from_=0,
@@ -118,7 +118,7 @@ class Contrast:
             command=self.update_sliders,
             length=220,
         )
-        self.contrast_scale.pack(fill="y", expand=True, padx=12)
+        self.contrast_scale.grid(row=1, column=1, padx=6)
 
     def update_sliders(self, _value=None):
         self.BRIGHTNESS = float(self.brightness_var.get())
