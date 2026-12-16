@@ -228,7 +228,7 @@ class App(ttk.Window):
         self.page_area.grid_rowconfigure(0, weight=1)
 
         # Build the terminal
-        terminal = Terminal(self.page_area)
+        terminal = Terminal(self.page_area, interactive=False)
         self.terminal_frame = terminal.terminal_frame
         self.terminal = terminal.terminal
         self.terminal_frame.grid(row=1, column=0, columnspan=3, sticky="nsew", pady=(12, 16))

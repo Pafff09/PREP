@@ -21,8 +21,12 @@ class Terminal():
         self.text_size = 5
 
         ### Interactive ###
-        self.state = "enabled" if interactive else "disabled"
+        self.state = "normal" if interactive else "disabled"
 
+        ### Default text ###
+        self.default_text = f"{os.getcwd()} > "
+
+        ### Build ###
         self.terminal_frame, self.terminal = self.build()
         self.terminal_frame.grid(row=0, column=0, sticky="nsew")
 
@@ -47,7 +51,7 @@ class Terminal():
                  state="normal")
     
             scrollbar = ttk.Scrollbar(frame, orient="vertical", command=terminal.yview)
-            terminal.insert("end", f"{os.getcwd()} >")
+            terminal.insert("end", self.default_text)
             terminal.configure(yscrollcommand=scrollbar.set, state=self.state)
     
             terminal.grid(row=0, column=0, sticky="nsew")
