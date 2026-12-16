@@ -19,6 +19,7 @@ from src.py.letter_box import LetterBox
 
 # Personal widgets
 from src.py.widgets.video_player import VideoPlayer
+from src.py.widgets.terminal import Terminal
 
 ### General paths ###
 PAHT_STORAGE = os.path.join("storage", "paths.json")
@@ -118,15 +119,15 @@ class App(ttk.Window):
 
     def __add_filelist(self, page, row=1):
 
-        page.grid_columnconfigure(0, weight=1)
+        page.grid_columnconfigure(0, weight=0)
         page.grid_columnconfigure(1, weight=2)
         page.grid_rowconfigure(row, weight=1)
 
         lists_frame = ttk.Frame(page)
         lists_frame.grid(row=row, column=0, sticky="nsew", padx=(0, 12))
-        lists_frame.grid_columnconfigure(0, weight=1)
-        lists_frame.grid_rowconfigure(0, weight=1)
-        lists_frame.grid_rowconfigure(2, weight=1)
+        lists_frame.grid_columnconfigure(0, weight=0)
+        lists_frame.grid_rowconfigure(0, weight=0)
+        lists_frame.grid_rowconfigure(2, weight=0)
 
         ### Input ###
         input_frame, input_list = self._new_file_list(lists_frame)
@@ -227,7 +228,9 @@ class App(ttk.Window):
         self.page_area.grid_rowconfigure(0, weight=1)
 
         # Build the terminal
-        self.terminal_frame, self.terminal = self._new_terminal(self.page_area)
+        terminal = Terminal(self.page_area)
+        self.terminal_frame = terminal.terminal_frame
+        self.terminal = terminal.terminal
         self.terminal_frame.grid(row=1, column=0, columnspan=3, sticky="nsew", pady=(12, 16))
 
         # Build
@@ -354,28 +357,7 @@ class App(ttk.Window):
         self.ax.set_axis_off()
         self.figure_canvas.draw_idle()
 
-    ''' TREEVIEWER/TERMINAL METHODS '''
-
-    def _new_terminal(self, parent):
-
-        frame = ttk.LabelFrame(parent, text="Terminal")
-
-        terminal = tk.Text(
-            frame, height=10, wrap="word",
-            bg="#0c0c0c", fg="#d4d4d4", insertbackground="#d4d4d4", selectbackground="#264f78", selectforeground="#ffffff",
-            font=("Consolas", 5), relief="flat", borderwidth=0, padx=10, pady=8, state="normal")
-
-        scrollbar = ttk.Scrollbar(frame, orient="vertical", command=terminal.yview)
-        terminal.insert("end", f"{os.getcwd()} >")
-        terminal.configure(yscrollcommand=scrollbar.set, state="disabled")
-
-        terminal.grid(row=0, column=0, sticky="nsew")
-        scrollbar.grid(row=0, column=1, sticky="ns")
-
-        frame.grid_rowconfigure(0, weight=1)
-        frame.grid_columnconfigure(0, weight=1)
-
-        return frame, terminal
+    ''' TREEVIEWER METHODS '''
 
     def _new_file_list(self, parent):
 
